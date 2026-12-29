@@ -1,0 +1,117 @@
+import { beforeAll, describe, expect, it } from 'vitest';
+import { readFileSync } from 'node:fs';
+import { gunzipSync } from 'node:zlib';
+import { TuDien } from '../src/lib/tu-dien';
+import { bienDieu, hienPinyin, phanTichPinyin } from '../src/lib/pinyin';
+import { chuanDau, khoaNghia } from '../src/lib/viet';
+
+const doc = (f: string) => gunzipSync(readFileSync(new URL(`../public/data/${f}.bin`, import.meta.url))).toString('utf8');
+let td: TuDien;
+beforeAll(() => { td = new TuDien(doc('tu-dien'), doc('chu'), doc('vi-du')); }, 30_000);
+
+const nhom = (q: string, loai: string) => td.tra(q).nhom.find((n) => n.loai === loai)?.muc ?? [];
+const chu = (q: string, loai: string) => nhom(q, loai).map((m) => m.gian);
+
+describe('Pinyin', () => {
+  it.each([['ni3 hao3', 'nǐ hǎo'], ['lü4', 'lǜ'], ['xue2 xi2', 'xué xí'], ['Zhong1 guo2', 'Zhōng guó'], ['liu2', 'liú'], ['gui4', 'guì'], ['xie4 xie5', 'xiè xie'], ['wan2 r5', 'wán r'], ['jiong3', 'jiǒng']])(
+    '%s hiện thành %s', (a, b) => expect(hienPinyin(a)).toBe(b));
+  it('từ chối chữ riêng của tiếng Việt', () => {
+    for (const q of ['hảo', 'đi', 'ơn', 'cơm', 'mẹ']) expect(phanTichPinyin(q)).toBeNull();
+  });
+  it('ghi chú biến điệu', () => {
+    expect(bienDieu(['你', '好'], ['ni3', 'hao3'])[0]).toContain('ní hǎo');
+    expect(bienDieu(['不', '是'], ['bu4', 'shi4'])[0]).toContain('bú');
+    expect(bienDieu(['中', '国'], ['zhong1', 'guo2'])).toEqual([]);
+  });
+});
+
+describe('Tiếng Việt', () => {
+  it('coi hoà và hòa như nhau, không đụng quý', () => {
+    expect(chuanDau('Hoà bình')).toBe('hòa bình');
+    expect(chuanDau('quý')).toBe('quý');
+    expect(chuanDau('hoàn toàn')).toBe('hoàn toàn');
+  });
+  it('phần trong ngoặc không phải nghĩa trọn vẹn', () => {
+    expect(khoaNghia(['xin chào (lịch sự)', 'LT:個|个[ge4]'])).toBe('| xin chào |( lịch sự |');
+  });
+});
+
+describe('Tiêu chí nghiệm thu: tra cứu', () => {
+  it.each(['ni3 hao3', 'ni3hao3', 'nǐ hǎo', 'nǐhǎo', 'ni hao', 'nihao', 'NI HAO', '你好'])('%s ra 你好', (q) => {
+    const m = td.tra(q).nhom[0].muc[0];
+    expect([m.gian, hienPinyin(m.py), m.hv, m.nghia[0]]).toEqual(['你好', 'nǐ hǎo', 'nhĩ hảo', 'xin chào']);
+  });
+  it('sai thanh thì không ra 你好', () => expect(chu('ni4 hao4', 'pinyin')).not.toContain('你好'));
+  it.each(['xin chào', 'xin chao'])('%s ra nhiều cách chào', (q) => {
+    const c = chu(q, 'nghia');
+    expect(c[0]).toBe('你好');
+    expect(c.slice(0, 5)).toContain('您好');
+  });
+  it('shi ra nhiều ứng viên, 是 đứng đầu', () => {
+    const n = td.tra('shi').nhom[0];
+    expect(n.loai).toBe('pinyin');
+    expect(n.muc[0].gian).toBe('是');
+    expect(n.muc.slice(0, 12).map((m) => m.gian)).toEqual(expect.arrayContaining(['时', '事', '使']));
+    expect(n.tong).toBeGreaterThan(100);
+  });
+  it('shi4 chỉ có thanh 4 hoặc thanh nhẹ', () => {
+    for (const m of nhom('shi4', 'pinyin')) expect(m.py.toLowerCase().split(' ')[0]).toMatch(/^shi[45]$/);
+    expect(nhom('shi4', 'pinyin')[0].py).toBe('shi4');
+  });
+  it.each([
+    ['行', { hang2: 'hàng', xing2: 'hành' }], ['长', { chang2: 'trường', zhang3: 'trưởng' }],
+    ['乐', { le4: 'lạc', yue4: 'nhạc' }], ['中', { zhong1: 'trung', zhong4: 'trúng' }], ['好', { hao3: 'hảo', hao4: 'hiếu' }],
+  ])('%s hiện đủ cách đọc', (c, mong) => {
+    const co = Object.fromEntries(nhom(c, 'chinh-xac').map((m) => [m.py.toLowerCase(), m.hv]));
+    expect(co).toMatchObject(mong);
+  });
+  it('học tìm được 学 qua nghĩa và Hán Việt', () => {
+    expect(chu('học', 'nghia').slice(0, 3)).toContain('学');
+    expect(chu('học', 'han-viet')[0]).toBe('学');
+    expect(chu('học', 'nghia')).not.toContain('嗓子');
+  });
+  it.each([['nhĩ hảo', '你好'], ['nhi hao', '你好'], ['ngân hàng', '银行'], ['đồ thư quán', '图书馆'], ['trung quốc', '中国'], ['nễ', '你']])(
+    'Hán Việt %s ra %s', (q, c) => expect(chu(q, 'han-viet').slice(0, 5)).toContain(c));
+  it.each([['cảm ơn', '谢谢'], ['cam on', '谢谢'], ['ngân hàng', '银行'], ['nước', '水'], ['ăn', '吃'], ['bạn', '朋友'], ['mẹ', '妈妈'], ['thư viện', '图书馆']])(
+    'nghĩa %s ra %s', (q, c) => expect(chu(q, 'nghia').slice(0, 8)).toContain(c));
+  it.each([['cảm ơn', '谢谢'], ['máy tính', '电脑'], ['giáo viên', '老师'], ['ăn', '吃'], ['tôi', '我'], ['xin lỗi', '对不起'], ['bệnh viện', '医院']])(
+    'nghĩa %s đưa từ cơ bản %s vào 3 kết quả đầu', (q, c) => expect(chu(q, 'nghia').slice(0, 3)).toContain(c));
+  it.each([['nü3', '女'], ['nv3', '女'], ['nu3', '女'], ['lǜsè', '绿色'], ["xi'an", '西安'], ['zhōngguó', '中国'], ['xièxiè', '谢谢'], ['dongxi', '东西']])(
+    'pinyin %s ra %s', (q, c) => expect(chu(q, 'pinyin').slice(0, 8)).toContain(c));
+  it("xi'an không ra 先", () => expect(chu("xi'an", 'pinyin')).not.toContain('先'));
+  it('phồn thể và giản thể cùng ra một mục', () => expect(nhom('學習', 'chinh-xac')[0].khoa).toBe(nhom('学习', 'chinh-xac')[0].khoa));
+  it('chuỗi vô nghĩa không ra kết quả, không lỗi', () => {
+    for (const q of ['zzzzqq', '   ', '!!!', '123', '🙂']) expect(td.tra(q).nhom.flatMap((n) => n.muc).length).toBeLessThan(5);
+  });
+});
+
+describe('Tiêu chí nghiệm thu: câu', () => {
+  const doc = (s: string) => td.tachCau(s).map((t) => (t.laHan ? `${t.chu}:${t.muc[0]?.py ?? '?'}` : t.chu));
+  it('我在银行工作', () => expect(doc('我在银行工作。')).toEqual(['我:wo3', '在:zai4', '银行:yin2 hang2', '工作:gong1 zuo4', '。']));
+  it.each([
+    ['他长得很高', '得很:de5 hen3'], ['我还没吃饭', '还:hai2'], ['这是我的书', '的:de5'], ['我喜欢听音乐', '音乐:yin1 yue4'],
+    ['你买了什么东西', '东西:dong1 xi5'], ['我們都是學生', '學生:xue2 sheng5'], ['这个地方很漂亮', '地方:di4 fang5'], ['这不是我的', '不是:bu4 shi4'], ['结果很好', '结果:jie2 guo3'],
+  ])('%s đọc đúng %s', (s, m) => expect(doc(s).map((x) => x.toLowerCase())).toContain(m));
+  it('câu không có trong từ điển được tách từ', () => expect(td.tra('我在银行工作').cau?.length).toBe(4));
+});
+
+describe('Chi tiết', () => {
+  it('学习 có bộ, nét, ví dụ, từ ghép', () => {
+    const c = td.chiTiet('學習|xue2 xi2')!;
+    expect(c.chu.map((x) => [x.chu, x.phon, x.bo, x.boPhon, x.net, x.netPhon])).toEqual([['学', '學', '子', '子', '8', '16'], ['习', '習', '乙', '羽', '3', '11']]);
+    expect(c.ghep.length).toBeGreaterThan(3);
+    expect(c.viDu.length).toBeGreaterThan(0);
+  });
+  it('khóa của mọi mục trong 500 mục đầu tra ngược được', () => {
+    for (let i = 0; i < td.soMuc; i += 251) expect(td.chiTiet(td.muc(i).khoa)?.muc.phon).toBe(td.muc(i).phon);
+  });
+  it('khóa sai trả null', () => expect(td.chiTiet('abc|x')).toBeNull());
+});
+
+it('mỗi lần tra dưới 150 ms', () => {
+  for (const q of ['shi', 'học', 'a', '学', 'ni hao', 'người']) {
+    const t = performance.now(); td.tra(q); const ms = performance.now() - t;
+    console.log(q, ms.toFixed(0), 'ms');
+    expect(ms).toBeLessThan(150);
+  }
+});

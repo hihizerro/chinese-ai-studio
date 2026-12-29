@@ -1,0 +1,35 @@
+{
+  "name": "chinese-ai-studio",
+  "private": true,
+  "version": "0.1.0",
+  "type": "module",
+  "scripts": {
+    "tai-du-lieu": "node scripts/tai-du-lieu.mjs",
+    "ghep-tu-dien": "node scripts/ghep-tu-dien.mjs",
+    "dev": "vite",
+    "build": "tsc --noEmit && vite build",
+    "start": "vite preview --port 4173 --strictPort",
+    "preview": "vite preview",
+    "test": "vitest run",
+    "test:e2e": "playwright test"
+  },
+  "dependencies": {
+    "idb": "^8.0.4",
+    "react": "^19.3.1",
+    "react-dom": "^19.3.1"
+  },
+  "devDependencies": {
+    "@playwright/test": "^1.66.1",
+    "@tailwindcss/vite": "^4.3.5",
+    "@types/react": "^19.3.4",
+    "@types/react-dom": "^19.3.0",
+    "@vitejs/plugin-react": "^6.4.0",
+    "fflate": "^0.8.4",
+    "seek-bzip": "^2.0.0",
+    "tailwindcss": "^4.3.5",
+    "typescript": "^7.1.2",
+    "vite": "^8.4.6",
+    "vite-plugin-pwa": "^2.0.0",
+    "vitest": "^5.1.2"
+  }
+}

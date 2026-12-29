@@ -1,0 +1,205 @@
+// Ghép các nguồn trong data/raw thành dữ liệu nén cho app (public/data).
+import { readFileSync, writeFileSync, mkdirSync, copyFileSync } from 'node:fs';
+import { gzipSync } from 'node:zlib';
+import { unzipSync } from 'fflate';
+import bzip from 'seek-bzip';
+
+const goc = new URL('../', import.meta.url);
+const doc = (p) => readFileSync(new URL(p, goc));
+const chu = (p) => doc(p).toString('utf8').replace(/^\uFEFF/, '');
+const dong = (s) => s.split(/\r?\n/).filter(Boolean);
+const laHan = (c) => /\p{Script=Han}/u.test(c);
+const them = (m, k, v) => (m.has(k) ? m.get(k).push(v) : m.set(k, [v]));
+
+const DAU = { '\u0304': 1, '\u0301': 2, '\u030c': 3, '\u0300': 4 };
+const sangSo = (s) => {
+  let t = 5;
+  const c = s.normalize('NFD').replace(/[\u0304\u0301\u030c\u0300]/g, (d) => ((t = DAU[d]), ''));
+  return c.normalize('NFC').toLowerCase() + t;
+};
+
+// --- Unihan ---
+const zip = unzipSync(new Uint8Array(doc('data/raw/Unihan.zip')));
+const unihan = new Map();
+let phienBanUnihan = '';
+for (const [ten, b] of Object.entries(zip)) {
+  if (!/Readings|IRGSources|RadicalStroke/.test(ten)) continue;
+  const t = Buffer.from(b).toString('utf8');
+  phienBanUnihan ||= t.match(/Unicode Version (\S+)/)?.[1] ?? '';
+  for (const l of dong(t)) {
+    if (l[0] === '#') continue;
+    const [u, k, v] = l.split('\t');
+    if (!/^(kRSUnicode|kTotalStrokes|kHanyuPinlu|kMandarin)$/.test(k ?? '')) continue;
+    const c = String.fromCodePoint(parseInt(u.slice(2), 16));
+    if (!unihan.has(c)) unihan.set(c, {});
+    unihan.get(c)[k] = v;
+  }
+}
+const tiLeDoc = (c, py) => {
+  const u = unihan.get(c);
+  if (u?.kHanyuPinlu) {
+    const ds = u.kHanyuPinlu.split(' ').map((x) => x.match(/(.+)\((\d+)\)/)).map((m) => [sangSo(m[1]), +m[2]]);
+    const tong = ds.reduce((a, x) => a + x[1], 0);
+    return Math.max(ds.filter((x) => x[0] === py).reduce((a, x) => a + x[1], 0) / tong, 0.001);
+  }
+  if (u?.kMandarin) return sangSo(u.kMandarin.split(' ')[0]) === py ? 1 : 0.05;
+  return 1;
+};
+
+// --- Hán Việt ---
+const hv = new Map(); // chữ -> Map(pinyin | '*' -> [âm])
+for (const l of dong(chu('data/raw/hanviet.csv')).slice(1)) {
+  const c = [...l][0];
+  const am = [...l.matchAll(/'([^']+)'/g)].map((m) => m[1].normalize('NFC').toLowerCase());
+  const py = l.slice(l.lastIndexOf(',') + 1).trim().replace('u:', 'ü').toLowerCase();
+  if (!hv.has(c)) hv.set(c, new Map());
+  const m = hv.get(c);
+  m.set(py, [...new Set([...(m.get(py) ?? []), ...am])]);
+}
+const hvTu = new Map(); // âm Hán Việt riêng cho cả từ
+let soHieuChinh = 0;
+for (const l of dong(chu('data/hieu-chinh.csv')).slice(1)) {
+  const [c, py, am] = l.split(',');
+  if ([...c].length > 1) hvTu.set(`${c}|${py}`, am);
+  else {
+    if (!hv.has(c)) hv.set(c, new Map());
+    hv.get(c).set(py, am.split('|'));
+  }
+  soHieuChinh++;
+}
+/** Trả [danh sách âm, chắc chắn?]. "Chắc chắn" = nguồn có đúng cách đọc này. */
+const traHV = (c, py) => {
+  const m = hv.get(c);
+  if (!m) return [[], false];
+  if (m.has(py)) return [m.get(py), true];
+  if (m.has('*')) return [m.get('*'), true];
+  const goc = py?.replace(/\d/, '');
+  for (const [k, v] of m) if (k.replace(/\d/, '') === goc) return [v, py?.endsWith('5')];
+  return [[...m.values()][0], false];
+};
+
+// --- jieba, HSK ---
+const jieba = new Map(dong(chu('data/raw/jieba.txt')).map((l) => l.split(' ')).map((p) => [p[0], [+p[1], p[2]]]));
+const hsk = new Map(JSON.parse(chu('data/raw/hsk.json')).map((h) => [h.simplified, h]));
+const GOP = { vn: 'v', an: 'a', ad: 'a', Mg: 'm', mq: 'q', qv: 'q', qt: 'q', cc: 'c', Rg: 'r', tg: 't' };
+const NHAN = new Set('n v a d r m q p c u t f s i nr ns nt nz b z o e y'.split(' '));
+const tuLoai = (w) => {
+  const ds = hsk.get(w)?.pos ?? (jieba.has(w) ? [jieba.get(w)[1]] : []);
+  return [...new Set(ds.map((x) => GOP[x] ?? x))].filter((x) => NHAN.has(x)).join(',');
+};
+const capHSK = (w) => (hsk.get(w)?.level ?? []).map((l) => l.replace('newest-', 'w').replace('new-', 'n').replace('old-', 'o')).join(',');
+
+// --- CVDICT ---
+const muc = new Map();
+let soDong = 0, boQua = 0;
+for (const l of dong(chu('data/raw/CVDICT.u8'))) {
+  if (l[0] === '#') continue;
+  soDong++;
+  const m = l.match(/^(\S+) (\S+) \[(.*?)\] \/(.*)\/\s*$/);
+  if (!m) { boQua++; continue; }
+  const [, phon, gian, pyGoc, nghia] = m;
+  const py = pyGoc.replace(/u:/g, 'ü').replace(/U:/g, 'Ü').trim();
+  const khoa = `${phon}|${gian}|${py.toLowerCase()}`;
+  const rieng = /^\p{Lu}/u.test(py) && [...phon].some(laHan);
+  if (!muc.has(khoa)) muc.set(khoa, { phon, gian, py, rieng: true, ds: [] });
+  const e = muc.get(khoa);
+  if (!rieng) { e.rieng = false; e.py = py; }
+  e.ds.push({ rieng, nghia: nghia.split('/').filter(Boolean) });
+}
+// Cách đọc mặc định cho từ nhiều cách đọc (chỉ chọn trong các mục từ điển đã có)
+const macDinh = new Set(dong(chu('data/cach-doc.csv')).slice(1).map((l) => l.replace(',', '|')));
+const daDung = new Set();
+// Mục nào có mục khác cùng chữ giản thể và cách đọc làm bản chính thì tính là biến thể
+const reBT = /^(Tên riêng: )?(biến thể|dạng (cũ|cổ))/i;
+const chinh = new Set();
+for (const e of muc.values()) if (!e.ds.some((d) => d.nghia.some((n) => reBT.test(n)))) chinh.add(`${e.gian}|${e.py.toLowerCase()}`);
+const thongKe = { hvDu: 0, hvSuy: 0, hvThieu: 0, tanSuat: 0, tuLoai: 0, hsk: 0 };
+const ra = [];
+for (const e of muc.values()) {
+  e.ds.sort((a, b) => a.rieng - b.rieng);
+  const nghia = e.ds.flatMap((d) => (d.rieng && !e.rieng ? d.nghia.map((n) => 'Tên riêng: ' + n) : d.nghia));
+  const kt = [...e.phon], am = e.py.toLowerCase().split(' ');
+  let chac = true, thieu = false;
+  const hanViet = hvTu.get(`${e.phon}|${e.py.toLowerCase()}`) ?? kt.map((c, i) => {
+    if (!laHan(c)) return '';
+    const [ds, ok] = traHV(c, kt.length === am.length ? am[i] : undefined);
+    if (!ds.length) { thieu = true; return '?'; }
+    if (!ok) chac = false;
+    return ds[0];
+  }).filter(Boolean).join(' ');
+  let f = jieba.get(e.gian)?.[0] ?? 0;
+  const bienThe = reBT.test(nghia[0]) || (nghia.some((n) => reBT.test(n)) && chinh.has(`${e.gian}|${e.py.toLowerCase()}`));
+  if (kt.length === 1) f *= tiLeDoc(e.gian, am[0]);
+  if (e.rieng) f *= kt.length === 1 ? 0.001 : 0.5;
+  if (bienThe) f *= 0.001;
+  const tl = tuLoai(e.gian), cap = capHSK(e.gian);
+  if (thieu) thongKe.hvThieu++; else if (!chac) thongKe.hvSuy++; else thongKe.hvDu++;
+  if (f) thongKe.tanSuat++; if (tl) thongKe.tuLoai++; if (cap) thongKe.hsk++;
+  const kMD = `${e.gian}|${e.py.toLowerCase()}`, md = macDinh.has(kMD) && !e.rieng && !bienThe;
+  if (md) daDung.add(kMD);
+  const co = (e.rieng ? 'r' : '') + (bienThe ? 'b' : '') + (chac || thieu ? '' : 's') + (md ? 'd' : '');
+  ra.push([e.phon, e.gian === e.phon ? '' : e.gian, e.py, hanViet, Math.round(f * 100) / 100, tl, cap, co, nghia.join('/').replace(/\t/g, ' ')].join('\t'));
+}
+
+for (const k of macDinh) if (!daDung.has(k)) throw new Error(`data/cach-doc.csv: từ điển không có mục ${k}`);
+
+// --- Chữ đơn: bộ thủ, số nét, âm Hán Việt theo cách đọc ---
+const tapChu = new Set([...muc.values()].flatMap((e) => [...e.phon, ...e.gian]).filter(laHan));
+const dsChu = [];
+let coNet = 0;
+for (const c of tapChu) {
+  const u = unihan.get(c) ?? {};
+  const so = parseInt(u.kRSUnicode ?? '', 10);
+  const bo = so >= 1 && so <= 214 ? String.fromCodePoint(0x2f00 + so - 1).normalize('NFKC') : '';
+  if (u.kTotalStrokes && bo) coNet++;
+  const doc = [...(hv.get(c) ?? [])].map(([k, v]) => `${k}:${v.join(',')}`).join(';');
+  dsChu.push([c, bo, bo ? so : '', (u.kTotalStrokes ?? '').split(' ')[0], doc].join('\t'));
+}
+// Bộ thủ tự nó cũng cần âm Hán Việt để hiển thị tên bộ
+for (let i = 0; i < 214; i++) {
+  const c = String.fromCodePoint(0x2f00 + i).normalize('NFKC');
+  if (!tapChu.has(c)) dsChu.push([c, c, i + 1, (unihan.get(c)?.kTotalStrokes ?? '').split(' ')[0], [...(hv.get(c) ?? [])].map(([k, v]) => `${k}:${v.join(',')}`).join(';')].join('\t'));
+}
+
+// --- Câu ví dụ Tatoeba ---
+const bz = (f) => dong(bzip.decode(doc(`data/raw/${f}.tsv.bz2`)).toString('utf8')).map((l) => l.split('\t'));
+const cmn = new Map(bz('cmn_sentences').map((p) => [p[0], p[2]]));
+const vie = new Map(bz('vie_sentences').map((p) => [p[0], p[2]]));
+const cau = new Map();
+for (const [a, b] of bz('cmn-vie_links')) if (cmn.has(a) && vie.has(b)) them(cau, a, [b, vie.get(b)]);
+const viDu = [...cau].map(([a, v]) => [a, cmn.get(a), ...v.map((x) => x[1])].join('\t'));
+
+// --- Ghi ra ---
+mkdirSync(new URL('public/data/', goc), { recursive: true });
+mkdirSync(new URL('public/vendor/hanzilookup/', goc), { recursive: true });
+const ghi = (f, ds) => {
+  const b = gzipSync(ds.join('\n'), { level: 9 });
+  writeFileSync(new URL(`public/data/${f}`, goc), b);
+  console.log(f, ds.length, 'dòng', (b.length / 1e6).toFixed(2), 'MB');
+};
+ghi('tu-dien.bin', ra);
+ghi('chu.bin', dsChu);
+ghi('vi-du.bin', viDu);
+for (const [a, b] of [['mmah.json', 'mmah.json'], ['hanzilookup.min.js', 'hanzilookup.min.js'], ['hanzilookup-LICENSE', 'LICENSE.txt'], ['hanzilookup-LICENSE-APL', 'LICENSE-APL.txt']])
+  copyFileSync(new URL(`data/raw/${a}`, goc), new URL(`public/vendor/hanzilookup/${b}`, goc));
+
+const { ngayTai } = JSON.parse(chu('data/raw/phien-ban.json'));
+const nguon = {
+  ngayTai, thongKe: { mucTu: ra.length, chu: dsChu.length, viDu: viDu.length, hieuChinh: soHieuChinh, ...thongKe },
+  ds: [
+    { ten: 'CVDICT', dung: 'Từ, Pinyin, nghĩa tiếng Việt', gp: 'CC BY-SA 4.0', url: 'https://github.com/ph0ngp/CVDICT', ghi: 'Tác giả Phong Phan, dịch từ CC-CEDICT (MDBG). Phần lớn do AI dịch. App này gộp mục trùng và đổi ký hiệu ü.' },
+    { ten: 'hanviet-pinyin-wordlist', dung: 'Âm Hán Việt theo cách đọc', gp: 'MIT', url: 'https://github.com/ph0ngp/hanviet-pinyin-wordlist', ghi: `Tác giả Phong Phan. App áp thêm ${soHieuChinh} dòng hiệu chỉnh trong data/hieu-chinh.csv.` },
+    { ten: 'jieba', dung: 'Tần suất, tách từ, từ loại dự phòng', gp: 'MIT', url: 'https://github.com/fxsjy/jieba', ghi: 'Tác giả Sun Junyi.' },
+    { ten: 'complete-hsk-vocabulary', dung: 'Cấp HSK, từ loại', gp: 'MIT', url: 'https://github.com/drkameleon/complete-hsk-vocabulary', ghi: 'Danh sách do cộng đồng tổng hợp, không phải bản chính thức.' },
+    { ten: `Unihan ${phienBanUnihan}`, dung: 'Bộ thủ, số nét, tần suất cách đọc', gp: 'Giấy phép Unicode', url: 'https://www.unicode.org/reports/tr38/', ghi: '© Unicode, Inc.' },
+    { ten: 'Tatoeba', dung: 'Câu ví dụ Trung–Việt', gp: 'CC BY 2.0', url: 'https://tatoeba.org', ghi: 'Mỗi câu có liên kết về trang gốc ghi tên người đóng góp.' },
+    { ten: 'HanziLookupJS', dung: 'Nhận diện chữ viết tay', gp: 'GNU GPL; dữ liệu nét: Arphic Public License', url: 'https://github.com/gugray/HanziLookupJS', ghi: 'Gábor Ugray, dựa trên HanziLookup của Jordan Kiang và Make Me a Hanzi.' },
+  ],
+};
+writeFileSync(new URL('public/data/nguon.json', goc), JSON.stringify(nguon, null, 1));
+writeFileSync(new URL('NOTICE.md', goc), `# Nguồn dữ liệu và giấy phép\n\nTệp này do \`npm run ghep-tu-dien\` tạo. Ngày tải dữ liệu: ${ngayTai}.\n\n` + nguon.ds.map((n) => `## ${n.ten}\n- Dùng cho: ${n.dung}\n- Giấy phép: ${n.gp}\n- Nguồn: ${n.url}\n- ${n.ghi}\n`).join('\n'));
+console.log({ soDong, boQua, ...nguon.thongKe, coNet });
+if (process.argv.includes('--soat')) {
+  const don = ra.map((l) => l.split('\t')).filter((p) => [...p[0]].length === 1).sort((a, b) => b[4] - a[4]).slice(0, 700);
+  console.log(don.map((p) => `${p[0]} ${p[2]} ${p[3]}${p[7].includes('s') ? '~' : ''}`).join(' · '));
+}

@@ -1,0 +1,66 @@
+{
+ "ngayTai": "2026-12-29",
+ "thongKe": {
+  "mucTu": 121478,
+  "chu": 14561,
+  "viDu": 667,
+  "hieuChinh": 9,
+  "hvDu": 119093,
+  "hvSuy": 330,
+  "hvThieu": 2055,
+  "tanSuat": 87447,
+  "tuLoai": 78331,
+  "hsk": 12311
+ },
+ "ds": [
+  {
+   "ten": "CVDICT",
+   "dung": "Từ, Pinyin, nghĩa tiếng Việt",
+   "gp": "CC BY-SA 4.0",
+   "url": "https://github.com/ph0ngp/CVDICT",
+   "ghi": "Tác giả Phong Phan, dịch từ CC-CEDICT (MDBG). Phần lớn do AI dịch. App này gộp mục trùng và đổi ký hiệu ü."
+  },
+  {
+   "ten": "hanviet-pinyin-wordlist",
+   "dung": "Âm Hán Việt theo cách đọc",
+   "gp": "MIT",
+   "url": "https://github.com/ph0ngp/hanviet-pinyin-wordlist",
+   "ghi": "Tác giả Phong Phan. App áp thêm 9 dòng hiệu chỉnh trong data/hieu-chinh.csv."
+  },
+  {
+   "ten": "jieba",
+   "dung": "Tần suất, tách từ, từ loại dự phòng",
+   "gp": "MIT",
+   "url": "https://github.com/fxsjy/jieba",
+   "ghi": "Tác giả Sun Junyi."
+  },
+  {
+   "ten": "complete-hsk-vocabulary",
+   "dung": "Cấp HSK, từ loại",
+   "gp": "MIT",
+   "url": "https://github.com/drkameleon/complete-hsk-vocabulary",
+   "ghi": "Danh sách do cộng đồng tổng hợp, không phải bản chính thức."
+  },
+  {
+   "ten": "Unihan 18.0.0",
+   "dung": "Bộ thủ, số nét, tần suất cách đọc",
+   "gp": "Giấy phép Unicode",
+   "url": "https://www.unicode.org/reports/tr38/",
+   "ghi": "© Unicode, Inc."
+  },
+  {
+   "ten": "Tatoeba",
+   "dung": "Câu ví dụ Trung–Việt",
+   "gp": "CC BY 2.0",
+   "url": "https://tatoeba.org",
+   "ghi": "Mỗi câu có liên kết về trang gốc ghi tên người đóng góp."
+  },
+  {
+   "ten": "HanziLookupJS",
+   "dung": "Nhận diện chữ viết tay",
+   "gp": "GNU GPL; dữ liệu nét: Arphic Public License",
+   "url": "https://github.com/gugray/HanziLookupJS",
+   "ghi": "Gábor Ugray, dựa trên HanziLookup của Jordan Kiang và Make Me a Hanzi."
+  }
+ ]
+}

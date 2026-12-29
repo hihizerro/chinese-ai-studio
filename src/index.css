@@ -1,0 +1,45 @@
+@import "tailwindcss";
+
+@theme inline {
+  --color-nen: var(--nen); --color-mat: var(--mat); --color-muc: var(--muc); --color-phu: var(--phu);
+  --color-vien: var(--vien); --color-ngoc: var(--ngoc); --color-tren-ngoc: var(--tren-ngoc); --color-chon: var(--chon);
+  --color-t1: var(--t1); --color-t2: var(--t2); --color-t3: var(--t3); --color-t4: var(--t4); --color-canh: var(--canh);
+  --font-sans: system-ui, "Segoe UI", Roboto, "Noto Sans", sans-serif;
+  --font-han: "PingFang SC", "Microsoft YaHei", "Noto Sans SC", "Noto Sans CJK SC", sans-serif;
+  --font-khai: "Kaiti SC", "STKaiti", KaiTi, "PingFang SC", "Microsoft YaHei", "Noto Sans SC", serif;
+}
+
+:root {
+  color-scheme: light;
+  --nen: #f3f5f4; --mat: #ffffff; --muc: #17201d; --phu: #55625d; --vien: #d7deda;
+  --ngoc: #0e5c4e; --tren-ngoc: #ffffff; --chon: #e3eeea; --canh: #8a4b00;
+  --t1: #b3261e; --t2: #935600; --t3: #1a7439; --t4: #2456b8;
+}
+:root[data-nen="toi"] {
+  color-scheme: dark;
+  --nen: #101513; --mat: #18201d; --muc: #e8eeeb; --phu: #a0b0aa; --vien: #2d3834;
+  --ngoc: #6ccdb7; --tren-ngoc: #0b1a16; --chon: #1f302b; --canh: #f2b661;
+  --t1: #ff958b; --t2: #f2b661; --t3: #7fd49a; --t4: #93b8ff;
+}
+:root[data-co="nho"] { font-size: 15px; }
+:root[data-co="lon"] { font-size: 18.5px; }
+
+body { background: var(--nen); color: var(--muc); font-family: var(--font-sans); -webkit-tap-highlight-color: transparent; }
+button, a, input, textarea, select, summary { touch-action: manipulation; }
+button:not(:disabled), summary, label:has(input) { cursor: pointer; }
+:focus-visible { outline: 2px solid var(--ngoc); outline-offset: 2px; }
+input, textarea, select { font-size: max(1rem, 16px); }
+[lang|="zh"] { font-family: var(--font-han); }
+[lang|="zh"].khai { font-family: var(--font-khai); }
+
+/* Ô lưới tập viết 米字格 */
+.o-luoi {
+  background-color: var(--mat);
+  background-image: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 100 100' preserveAspectRatio='none'%3E%3Cpath d='M50 0v100M0 50h100M0 0l100 100M100 0 0 100' stroke='%23889a93' stroke-opacity='.45' stroke-width='.6' stroke-dasharray='3 3' fill='none'/%3E%3C/svg%3E");
+  background-size: 100% 100%;
+  border: 1.5px solid var(--vien);
+}
+@media (prefers-reduced-motion: no-preference) {
+  .hien { animation: hien .16s ease-out; }
+  @keyframes hien { from { opacity: 0; transform: translateY(4px); } }
+}

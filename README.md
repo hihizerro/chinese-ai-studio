@@ -2,6 +2,13 @@
 
 Từ điển Trung–Việt cá nhân, chạy hoàn toàn trong trình duyệt, không cần máy chủ và không tốn phí.
 
+## Dùng ngay
+
+https://hihizerro.github.io/chinese-ai-studio/
+
+Mở được trên máy tính và điện thoại. Mỗi lần đẩy code lên nhánh `main`, GitHub tự kiểm thử, build và cập nhật link này.
+Từ đã lưu nằm trong trình duyệt của từng máy. Muốn mang sang máy hoặc địa chỉ khác thì xuất tệp sao lưu rồi nhập lại.
+
 ## Chạy trên máy tính
 
 ```
@@ -16,7 +23,7 @@ Từ đã lưu gắn với địa chỉ này, nên hãy luôn dùng cùng một 
 ## Thử trên điện thoại
 
 `npm start -- --host` rồi mở địa chỉ "Network" hiện ra bằng điện thoại cùng Wi-Fi. Tra từ và viết tay dùng được;
-cài app và dùng khi mất mạng thì cần địa chỉ HTTPS (chưa triển khai). Lệnh này cho mọi thiết bị trong cùng mạng mở được app.
+cài app và dùng khi mất mạng thì dùng link HTTPS ở trên. Lệnh này cho mọi thiết bị trong cùng mạng mở được app.
 
 ## Nghe phát âm
 

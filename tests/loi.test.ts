@@ -4,6 +4,7 @@ import { gunzipSync } from 'node:zlib';
 import { TuDien } from '../src/lib/tu-dien';
 import { bienDieu, hienPinyin, phanTichPinyin } from '../src/lib/pinyin';
 import { chuanDau, khoaNghia } from '../src/lib/viet';
+import { chuanHoa, vuaKhung, type Diem } from '../src/lib/viet-tay';
 
 const doc = (f: string) => gunzipSync(readFileSync(new URL(`../public/data/${f}.bin`, import.meta.url))).toString('utf8');
 let td: TuDien;
@@ -22,6 +23,22 @@ describe('Pinyin', () => {
     expect(bienDieu(['你', '好'], ['ni3', 'hao3'])[0]).toContain('ní hǎo');
     expect(bienDieu(['不', '是'], ['bu4', 'shi4'])[0]).toContain('bú');
     expect(bienDieu(['中', '国'], ['zhong1', 'guo2'])).toEqual([]);
+  });
+});
+
+describe('Viết tay', () => {
+  const net: Diem[][] = [[[.3, -.2], [.3, 1.2]], [[.1, .5], [.6, .5]]];
+  it('thu khung thì chữ co lại vừa khung, giữ tỉ lệ', () => {
+    const [[a, b], [c, d]] = vuaKhung(net, .5, .5);
+    expect(a[1]).toBeCloseTo(.02); expect(b[1]).toBeCloseTo(.98);
+    expect((d[0] - c[0]) / (b[1] - a[1])).toBeCloseTo(.5 / 1.4);
+    expect(vuaKhung(net, .5, .8)).toBe(net);
+    expect(vuaKhung([], .5, .5)).toEqual([]);
+  });
+  it('chữ to nhỏ, lệch chỗ nào cũng cho cùng tọa độ nhận diện', () => {
+    const nho = net.map((s) => s.map(([x, y]): Diem => [x * .25 + .7, y * .25 - .1]));
+    expect(chuanHoa(nho)).toEqual(chuanHoa(net));
+    expect(chuanHoa([[[.4, .4]]])).toEqual([[[24, 24]]]);
   });
 });
 

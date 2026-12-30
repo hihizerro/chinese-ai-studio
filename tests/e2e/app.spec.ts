@@ -98,6 +98,58 @@ test('viết tay bằng ngón tay trên điện thoại, trang không bị cuộ
   await cx.close();
 });
 
+for (const [ten, width, height] of [['dọc', 375, 700], ['ngang', 700, 375], ['máy tính', 1440, 900]] as const) {
+  test(`bảng viết mở rộng hết màn hình, ${ten}`, async ({ page }) => {
+    await page.setViewportSize({ width, height });
+    await mo(page);
+    await page.getByRole('button', { name: 'Viết tay' }).click();
+    const vung = page.getByRole('region', { name: 'Bảng viết tay' });
+    const bang = page.getByLabel('Vùng viết chữ Hán');
+    const nho = (await bang.boundingBox())!;
+    await vung.getByRole('button', { name: 'Mở rộng' }).click();
+    await page.waitForTimeout(250);
+    expect(await vung.boundingBox()).toEqual({ x: 0, y: 0, width, height });
+    const r = (await bang.boundingBox())!;
+    expect(r.width * r.height).toBeGreaterThan(nho.width * nho.height * 1.3);
+    for (const t of ['Thu nhỏ', 'Bỏ nét cuối', 'Xóa bảng']) await expect(vung.getByRole('button', { name: t })).toBeInViewport({ ratio: 1 });
+
+    // Viết trong một ô vuông đặt ở vị trí và cỡ bất kỳ
+    const viet = async (ds: Net[], x0: number, y0: number, canh: number) => {
+      for (const n of ds) {
+        await page.mouse.move(x0 + n[0][0] * canh, y0 + n[0][1] * canh);
+        await page.mouse.down();
+        for (const [x, y] of n.slice(1)) await page.mouse.move(x0 + x * canh, y0 + y * canh, { steps: 8 });
+        await page.mouse.up();
+      }
+    };
+    const canh = Math.min(r.width, r.height);
+    const goc = [r.x + r.width - canh * .4, r.y + r.height - canh * .4, canh * .4] as const;
+    await viet(CHU['国'], ...goc); // chữ nhỏ, sát góc dưới bên phải, ngoài ô lưới
+    await expect(vung.getByRole('button', { name: '国', exact: true })).toBeVisible();
+    expect(await bang.boundingBox()).toEqual(r);
+    await page.screenshot({ path: `test-results/anh/mo-rong-${width}.png` });
+
+    // Thu nhỏ vẫn còn chữ đang viết, nét nằm trọn trong bảng, viết tiếp được
+    await page.keyboard.press('Escape');
+    await expect(vung.getByRole('button', { name: 'Mở rộng' })).toBeFocused();
+    await expect(vung.getByRole('button', { name: '国', exact: true })).toBeVisible();
+    await page.screenshot({ path: `test-results/anh/thu-nho-${width}.png` });
+    await vung.getByRole('button', { name: 'Bỏ nét cuối' }).click();
+    await vung.getByRole('button', { name: 'Mở rộng' }).click();
+    await vung.getByRole('button', { name: 'Xóa bảng' }).click();
+
+    // Chọn chữ rồi viết tiếp mà không phải thu bảng
+    for (const c of ['中', '国']) {
+      await viet(CHU[c], r.x + (r.width - canh) / 2, r.y + (r.height - canh) / 2, canh);
+      await vung.getByRole('button', { name: c, exact: true }).click();
+    }
+    await expect(vung.getByLabel('Ô tra')).toHaveText('中国');
+    await vung.getByRole('button', { name: 'Thu nhỏ' }).click();
+    await expect(page.getByLabel('Tra từ', { exact: true })).toHaveValue('中国');
+    expect(await page.evaluate(() => document.documentElement.style.overflow)).toBe('');
+  });
+}
+
 test('lưu, ghi chú, mở lại, xuất, xóa, nhập', async ({ page }) => {
   await mo(page, '/#/tra?q=学习');
   await page.getByRole('button', { name: 'Lưu từ' }).click();

@@ -86,6 +86,8 @@ const HINH = {
   xoa: 'M6 6l12 12M18 6 6 18',
   lui: 'M15 5l-7 7 7 7',
   hoan: 'M9 7 4 12l5 5M4 12h10a5 5 0 0 1 0 10',
+  mo: 'M4 9V4h5M15 4h5v5M20 15v5h-5M9 20H4v-5',
+  thu: 'M9 4v5H4M15 4v5h5M20 15h-5v5M4 15h5v5',
 } as const;
 export function Hinh({ ten, dam = false }: { ten: keyof typeof HINH; dam?: boolean }) {
   return (
@@ -96,7 +98,7 @@ export function Hinh({ ten, dam = false }: { ten: keyof typeof HINH; dam?: boole
   );
 }
 
-export function Nut({ children, chinh = false, className = '', ...p }: React.ButtonHTMLAttributes<HTMLButtonElement> & { chinh?: boolean; children: ReactNode }) {
+export function Nut({ children, chinh = false, className = '', ...p }: React.ComponentProps<'button'> & { chinh?: boolean; children: ReactNode }) {
   return (
     <button type="button" {...p}
       className={`inline-flex min-h-11 items-center justify-center gap-2 rounded-lg px-3.5 font-medium disabled:opacity-45 ${chinh ? 'bg-ngoc text-tren-ngoc' : 'border border-vien bg-mat hover:bg-chon'} ${className}`}>

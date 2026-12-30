@@ -62,7 +62,7 @@ export function TrangTra({ q, k }: { q: string; k: string }) {
               <Hinh ten="but" /><span className="hidden sm:inline">Viết tay</span>
             </button>
           </form>
-          {viet && <BangViet onChon={(c) => datChu((s) => s + c)} />}
+          {viet && <BangViet chu={chu} onChon={(c) => datChu((s) => s + c)} />}
         </div>
       )}
 

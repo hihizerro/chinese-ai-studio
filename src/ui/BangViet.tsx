@@ -101,7 +101,7 @@ export function BangViet({ chu, onChon }: { chu: string; onChon: (chu: string) =
   };
   const xoa = () => { net.current = []; dang.current = null; capNhat(); };
 
-  const nutDoiCo = <Nut ref={nutTo} onClick={() => datTo(!to)}><Hinh ten={to ? 'thu' : 'mo'} />{to ? 'Thu nhỏ' : 'Mở rộng'}</Nut>;
+  const nutDoiCo = <Nut ref={nutTo} onClick={() => { datXoay(false); datTo(!to); }}><Hinh ten={to ? 'thu' : 'mo'} />{to ? 'Thu nhỏ' : 'Mở rộng'}</Nut>;
 
   return (
     <section aria-label="Bảng viết tay" className={`hien grid gap-3 ${to
@@ -145,6 +145,7 @@ export function BangViet({ chu, onChon }: { chu: string; onChon: (chu: string) =
           <Nut disabled={!soNet} onClick={() => { net.current.pop(); capNhat(); }}><Hinh ten="hoan" />Bỏ nét cuối</Nut>
           <Nut disabled={!soNet} onClick={xoa}><Hinh ten="xoa" />Xóa bảng</Nut>
           {!to && nutDoiCo}
+          {!to && !manNgang && <Nut onClick={() => { datXoay(true); datTo(true); }}><Hinh ten="xoay" />Viết ngang</Nut>}
         </div>
       </div>
     </section>

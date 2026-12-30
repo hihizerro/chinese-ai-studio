@@ -18,7 +18,10 @@ function App() {
   const [tb, datTB] = useState('');
   const [nap, datNap] = useState<'dang' | 'xong' | string>('dang');
   const { giong, trangThai } = useGiong();
-  const { needRefresh: [coMoi], updateServiceWorker } = useRegisterSW();
+  const { needRefresh: [coMoi], updateServiceWorker } = useRegisterSW({
+    // App cài trên điện thoại thường chỉ được mở lại từ nền, không tải lại trang nên trình duyệt không tự tìm bản mới
+    onRegisteredSW: (_, dk) => document.addEventListener('visibilitychange', () => { if (document.visibilityState === 'visible') dk?.update().catch(() => {}); }),
+  });
 
   const napLai = useCallback(() => { datNap('dang'); napTuDien().then(() => datNap('xong'), (e: Error) => datNap(e.message)); }, []);
   useEffect(napLai, [napLai]);

@@ -159,6 +159,9 @@ test('viết ngang khi điện thoại khóa xoay, rồi xoay máy thật', asyn
   const bang = page.getByLabel('Vùng viết chữ Hán');
   await vung.getByRole('button', { name: 'Mở rộng' }).tap();
   await vung.getByRole('button', { name: 'Xoay ngang' }).tap();
+  await vung.getByRole('button', { name: 'Thu nhỏ' }).tap();
+  await page.screenshot({ path: 'test-results/anh/nut-viet-ngang.png', fullPage: true });
+  await vung.getByRole('button', { name: 'Viết ngang' }).tap(); // vào thẳng từ bảng thường
   await page.waitForTimeout(250);
   const k = (await vung.boundingBox())!;
   for (const [a, b] of [[k.x, 0], [k.y, 0], [k.width, 375], [k.height, 700]]) expect(a).toBeCloseTo(b, 0);

@@ -9,6 +9,7 @@ import { TrangTra } from './ui/TrangTra';
 import { TrangCau } from './ui/Cau';
 import { SoTay } from './ui/SoTay';
 import { TrangCaiDat } from './ui/TrangCaiDat';
+import { TrangTuRieng } from './ui/TuRieng';
 
 const TRANG = [['tra', 'Tra từ', 'tra'], ['cau', 'Đọc câu', 'cau'], ['so-tay', 'Sổ tay', 'so'], ['cai-dat', 'Cài đặt', 'cai']] as const;
 
@@ -42,7 +43,7 @@ function App() {
     doiCD: (c: Partial<CaiDat>) => datCD((x) => { const m = { ...x, ...c }; ghiCaiDat(m); return m; }),
   }), [cd, giong, trangThai, bao]);
 
-  const canTuDien = trang === 'tra' || trang === 'cau';
+  const canTuDien = trang === 'tra' || trang === 'cau' || trang === 'them';
   return (
     <NguCanh value={ngu}>
       <div className="min-h-dvh lg:grid lg:grid-cols-[13rem_minmax(0,1fr)]">
@@ -58,13 +59,14 @@ function App() {
         </nav>
         <main className="mx-auto w-full max-w-6xl min-w-0 px-4 pt-[calc(1rem+env(safe-area-inset-top))] pb-[calc(6rem+env(safe-area-inset-bottom))] sm:px-6 lg:px-10 lg:pt-8 lg:pb-12">
           {coMoi && <div className="mb-4 flex flex-wrap items-center gap-3 rounded-lg border border-vien bg-mat p-3"><span className="flex-1">Có bản mới của app hoặc từ điển.</span><Nut chinh onClick={() => void updateServiceWorker(true)}>Cập nhật</Nut></div>}
-          {canTuDien && nap === 'dang' && <p role="status" className="py-10 text-phu">Đang mở từ điển… Lần đầu cần tải khoảng 5 MB.</p>}
+          {canTuDien && nap === 'dang' && <p role="status" className="py-10 text-phu">Đang mở từ điển… Lần đầu cần tải khoảng 6,5 MB.</p>}
           {canTuDien && nap !== 'dang' && nap !== 'xong' && <div className="grid justify-items-start gap-3 py-10"><p>Không mở được từ điển: {nap}. Kiểm tra kết nối mạng rồi thử lại.</p><Nut chinh onClick={napLai}>Thử lại</Nut></div>}
           {trang === 'tra' && nap === 'xong' && <TrangTra q={ts.get('q') ?? ''} k={ts.get('k') ?? ''} />}
           {trang === 'cau' && nap === 'xong' && <TrangCau v={ts.get('v') ?? ''} />}
+          {trang === 'them' && nap === 'xong' && <TrangTuRieng q={ts.get('q') ?? ''} k={ts.get('k') ?? ''} />}
           {trang === 'so-tay' && <SoTay />}
           {trang === 'cai-dat' && <TrangCaiDat />}
-          {!TRANG.some(([t]) => t === trang) && <p className="py-10">Không có trang này. <a className="text-ngoc underline" href={duong('tra')}>Về trang tra từ</a></p>}
+          {trang !== 'them' && !TRANG.some(([t]) => t === trang) && <p className="py-10">Không có trang này. <a className="text-ngoc underline" href={duong('tra')}>Về trang tra từ</a></p>}
         </main>
       </div>
       {tb && <ThongBao chu={tb} xong={xongTB} />}

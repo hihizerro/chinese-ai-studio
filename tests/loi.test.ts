@@ -2,7 +2,8 @@ import { beforeAll, describe, expect, it } from 'vitest';
 import { readFileSync } from 'node:fs';
 import { gunzipSync } from 'node:zlib';
 import { TuDien } from '../src/lib/tu-dien';
-import { bienDieu, hienPinyin, phanTichPinyin } from '../src/lib/pinyin';
+import { bienDieu, hienPinyin, phanTichPinyin, pinyinSo } from '../src/lib/pinyin';
+import type { TuRieng } from '../src/lib/kieu';
 import { chuanDau, khoaNghia } from '../src/lib/viet';
 import { chuanHoa, vuaKhung, type Diem } from '../src/lib/viet-tay';
 
@@ -19,6 +20,9 @@ describe('Pinyin', () => {
   it('từ chối chữ riêng của tiếng Việt', () => {
     for (const q of ['hảo', 'đi', 'ơn', 'cơm', 'mẹ']) expect(phanTichPinyin(q)).toBeNull();
   });
+  it.each([['nǐ hǎo', 'ni3 hao3'], ['ni3 hao3', 'ni3 hao3'], ['ni3hao3', 'ni3 hao3'], ['nǚ ér', 'nü3 er2'], ['lv4', 'lü4'], ['Běi jīng', 'Bei3 jing1'], ['xiè xie', 'xie4 xie5'], ['Xī’ān', 'Xi1 an1']])(
+    'đọc Pinyin người dùng gõ: %s', (a, b) => expect(pinyinSo(a)).toBe(b));
+  it('Pinyin sai thì báo null', () => { for (const s of ['', 'hảo', '? hao3', '你']) expect(pinyinSo(s)).toBeNull(); });
   it('ghi chú biến điệu', () => {
     expect(bienDieu(['你', '好'], ['ni3', 'hao3'])[0]).toContain('ní hǎo');
     expect(bienDieu(['不', '是'], ['bu4', 'shi4'])[0]).toContain('bú');
@@ -102,6 +106,54 @@ describe('Tiêu chí nghiệm thu: tra cứu', () => {
   });
 });
 
+describe('Từ bổ sung', () => {
+  it.each([['螺蛳粉', 'luo2 si1 fen3', 'bún ốc'], ['最长', 'zui4 chang2', 'dài nhất'], ['扫码支付', 'sao3 ma3 zhi1 fu4', 'quét mã'], ['不肯', 'bu4 ken3', 'không chịu'], ['山上', 'shan1 shang4', 'trên núi']])(
+    '%s có Pinyin và nghĩa', (c, py, n) => {
+      const m = nhom(c, 'chinh-xac')[0];
+      expect([m.py, m.wiki]).toEqual([py, false]);
+      expect(m.nghia[0]).toContain(n);
+    });
+  it('tên từ Wikipedia có đánh dấu nguồn, không lấn từ thường', () => {
+    expect(nhom('富寿省', 'chinh-xac')[0]).toMatchObject({ phon: '富壽省', wiki: true, nghia: ['Phú Thọ'] });
+    expect(chu('trần hưng đạo', 'nghia')).toContain('陈兴道');
+    expect(nhom('你好', 'chinh-xac')[0].wiki).toBe(false);
+  });
+  it('xem thêm quá 60 kết quả', () => {
+    const it60 = td.tra('shi').nhom[0], it150 = td.tra('shi', 150).nhom[0];
+    expect([it60.muc.length, it150.muc.length]).toEqual([60, 150]);
+    expect(it150.muc.slice(0, 60)).toEqual(it60.muc);
+  });
+});
+
+describe('Từ người dùng tự thêm', () => {
+  const tu = (gian: string, py: string, nghia: string[], phon = gian): TuRieng => ({ khoa: `${phon}|${py.toLowerCase()}`, gian, phon, py, hv: 'thử nghiệm', nghia, tao: 1, sua: 1 });
+  it('từ mới tra được bằng mọi cách và được tách trong câu; bỏ đi thì từ điển như cũ', () => {
+    const truoc = [td.soMuc, JSON.stringify(td.tra('你好')), JSON.stringify(td.tachCau('我喜欢阿花饭店'))];
+    td.datRieng([tu('阿花饭店', 'A1 hua1 fan4 dian4', ['quán cơm A Hoa'], '阿花飯店')]);
+    for (const [q, l] of [['阿花饭店', 'chinh-xac'], ['阿花飯店', 'chinh-xac'], ['a1hua1fan4dian4', 'pinyin'], ['quán cơm a hoa', 'nghia']]) expect(nhom(q, l)[0]).toMatchObject({ gian: '阿花饭店', them: 1 });
+    expect(td.tachCau('我喜欢阿花饭店').map((t) => t.chu)).toEqual(['我', '喜欢', '阿花饭店']);
+    expect(td.chiTiet('阿花飯店|a1 hua1 fan4 dian4')?.muc.nghia).toEqual(['quán cơm A Hoa']);
+    td.datRieng([]);
+    expect([td.soMuc, JSON.stringify(td.tra('你好')), JSON.stringify(td.tachCau('我喜欢阿花饭店'))]).toEqual(truoc);
+    expect(td.timKhoa('阿花飯店|a1 hua1 fan4 dian4')).toBe(-1);
+  });
+  it('từ đã có thì nghĩa tự thêm đứng đầu, nghĩa gốc còn nguyên', () => {
+    const goc = nhom('你好', 'chinh-xac')[0], so = td.soMuc;
+    td.datRieng([tu('你好', 'ni3 hao3', ['câu chào của tôi'])]);
+    td.datRieng([tu('你好', 'ni3 hao3', ['câu chào của tôi', 'nghĩa hai'])]); // nạp lại không bị cộng dồn
+    expect(td.soMuc).toBe(so);
+    expect(nhom('你好', 'chinh-xac')[0]).toMatchObject({ them: 2, nghia: ['câu chào của tôi', 'nghĩa hai', ...goc.nghia] });
+    expect(chu('câu chào của tôi', 'nghia')[0]).toBe('你好');
+    td.datRieng([]);
+    expect(nhom('你好', 'chinh-xac')[0]).toEqual(goc);
+  });
+  it('đoán sẵn Pinyin, Hán Việt, phồn thể', () => {
+    expect(td.goiY('学习银行')).toMatchObject({ gian: '学习银行', phon: '學習銀行', py: 'xue2 xi2 yin2 hang2', hv: 'học tập ngân hàng', daCo: [] });
+    expect(td.goiY('學習')).toMatchObject({ gian: '学习', phon: '學習' });
+    expect(td.goiY('学习').daCo[0].gian).toBe('学习');
+  });
+});
+
 describe('Tiêu chí nghiệm thu: câu', () => {
   const doc = (s: string) => td.tachCau(s).map((t) => (t.laHan ? `${t.chu}:${t.muc[0]?.py ?? '?'}` : t.chu));
   it('我在银行工作', () => expect(doc('我在银行工作。')).toEqual(['我:wo3', '在:zai4', '银行:yin2 hang2', '工作:gong1 zuo4', '。']));
@@ -121,7 +173,7 @@ describe('Chi tiết', () => {
   });
   it('khóa của mọi mục trong 500 mục đầu tra ngược được', () => {
     for (let i = 0; i < td.soMuc; i += 251) expect(td.chiTiet(td.muc(i).khoa)?.muc.phon).toBe(td.muc(i).phon);
-  });
+  }, 30_000);
   it('khóa sai trả null', () => expect(td.chiTiet('abc|x')).toBeNull());
 });
 

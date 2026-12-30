@@ -30,12 +30,21 @@ cài app và dùng khi mất mạng thì dùng link HTTPS ở trên. Lệnh này
 App dùng giọng tiếng Trung có sẵn trên thiết bị. Windows: Cài đặt › Thời gian & ngôn ngữ › Giọng nói › Thêm giọng nói ›
 Tiếng Trung (Giản thể). Chưa có giọng thì nút Nghe bị tắt.
 
+## Tự thêm từ
+
+Trong app: **Sổ tay › Thêm từ của bạn**, hoặc bấm **Thêm vào từ điển** khi tra một từ chưa có. Pinyin, Hán Việt và phồn thể
+được điền sẵn, bạn chỉ cần gõ nghĩa. Từ đã có thì mở từ đó rồi bấm **Thêm nghĩa của bạn**. Các từ này nằm trên máy bạn và đi kèm tệp sao lưu.
+
+Muốn từ có sẵn cho mọi máy thì thêm vào `data/bo-sung.csv` như bên dưới.
+
 ## Sửa dữ liệu
 
 | Tệp | Dùng để |
 |---|---|
 | `data/hieu-chinh.csv` | Sửa âm Hán Việt của một chữ (theo Pinyin) hoặc cả từ |
 | `data/cach-doc.csv` | Chọn cách đọc mặc định cho từ có nhiều cách đọc |
+| `data/bo-sung.csv` | Thêm từ mà CVDICT thiếu. Để trống phồn thể, Pinyin thì máy tự suy; các nghĩa cách nhau bằng `/` |
+| `data/wikipedia.tsv` | Tên riêng, thuật ngữ từ Wikipedia. Do `npm run loc-wikipedia` tạo, không sửa tay |
 
 Sửa xong chạy `npm run ghep-tu-dien` rồi `npm run build`. Muốn tải bản mới của các nguồn, chạy `npm run tai-du-lieu` trước.
 

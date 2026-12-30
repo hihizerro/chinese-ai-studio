@@ -1,5 +1,7 @@
 import { useEffect, useMemo, useRef, useState } from 'react';
-import { khiDoi, moiTu, nhap, xoaTu, xuat, type TuLuu } from '../lib/kho';
+import { dongBoRieng } from '../lib/khach';
+import { khiDoi, moiRieng, moiTu, nhap, xoaTu, xuat, type TuLuu } from '../lib/kho';
+import type { TuRieng } from '../lib/kieu';
 import { boDau } from '../lib/viet';
 import { hienPinyin } from '../lib/pinyin';
 import { NhanMay } from './ChiTietTu';
@@ -11,11 +13,12 @@ const docSL = () => { try { return Number(localStorage.getItem(KHOA_SL)) || 0; }
 export function SoTay() {
   const { cd, bao } = useApp();
   const [ds, dat] = useState<TuLuu[] | null>(null);
+  const [rieng, datRieng] = useState<TuRieng[]>([]);
   const [tim, datTim] = useState('');
   const [nhan, datNhan] = useState('');
   const [sl, datSL] = useState(docSL);
   const tep = useRef<HTMLInputElement>(null);
-  useEffect(() => { const d = () => void moiTu().then(dat); d(); return khiDoi(d); }, []);
+  useEffect(() => { const d = () => { void moiTu().then(dat); void moiRieng().then(datRieng); }; d(); return khiDoi(d); }, []);
 
   const dsNhan = useMemo(() => [...new Set(ds?.flatMap((t) => t.nhan) ?? [])].sort((a, b) => a.localeCompare(b, 'vi')), [ds]);
   const hien = useMemo(() => {
@@ -23,7 +26,7 @@ export function SoTay() {
     return (ds ?? []).filter((t) => (!nhan || t.nhan.includes(nhan))
       && (!k || boDau([t.gian, t.phon, hienPinyin(t.py), hienPinyin(t.py).replace(/ /g, ''), t.hv, t.nghia, t.ghiChu].join(' ')).includes(k)));
   }, [ds, tim, nhan]);
-  const chuaSL = ds?.filter((t) => t.sua > sl).length ?? 0;
+  const chuaSL = [...(ds ?? []), ...rieng].filter((t) => t.sua > sl).length;
 
   const taiVe = async () => {
     const b = await xuat();
@@ -35,13 +38,14 @@ export function SoTay() {
     const luc = Date.now();
     try { localStorage.setItem(KHOA_SL, String(luc)); } catch { /* bỏ qua */ }
     datSL(luc);
-    bao(`Đã xuất ${b.tu.length} từ.`);
+    bao(`Đã xuất ${b.tu.length} từ đã lưu${b.tuRieng?.length ? ` và ${b.tuRieng.length} từ tự thêm` : ''}.`);
   };
   const nhapTep = async (f?: File) => {
     if (!f) return;
     try {
       const k = await nhap(await f.text());
-      bao(`Đã nhập: ${k.them} từ mới, ${k.capNhat} từ cập nhật, ${k.giuNguyen} giữ nguyên.`);
+      if (k.rieng) await dongBoRieng();
+      bao(`Đã nhập: ${k.them} từ mới, ${k.capNhat} từ cập nhật, ${k.giuNguyen} giữ nguyên${k.rieng ? `, ${k.rieng} từ tự thêm` : ''}.`);
     } catch (e) { bao((e as Error).message); }
     if (tep.current) tep.current.value = '';
   };
@@ -51,10 +55,11 @@ export function SoTay() {
     <div className="mx-auto grid w-full max-w-3xl gap-5">
       <div>
         <h1 className="text-2xl font-semibold">Sổ tay</h1>
-        <p className="mt-1 text-phu">{ds.length} từ. {sl ? `Sao lưu gần nhất: ${new Date(sl).toLocaleDateString('vi-VN')}${chuaSL ? `, ${chuaSL} từ thay đổi sau đó` : ''}.` : ds.length ? 'Chưa sao lưu lần nào. Dữ liệu chỉ nằm trên thiết bị này, nên hãy xuất tệp để giữ an toàn.' : ''}</p>
+        <p className="mt-1 text-phu">{ds.length} từ đã lưu{rieng.length > 0 && `, ${rieng.length} từ tự thêm`}. {sl ? `Sao lưu gần nhất: ${new Date(sl).toLocaleDateString('vi-VN')}${chuaSL ? `, ${chuaSL} từ thay đổi sau đó` : ''}.` : ds.length + rieng.length ? 'Chưa sao lưu lần nào. Dữ liệu chỉ nằm trên thiết bị này, nên hãy xuất tệp để giữ an toàn.' : ''}</p>
       </div>
       <div className="flex flex-wrap gap-2">
-        <Nut chinh={chuaSL > 0} disabled={!ds.length} onClick={() => void taiVe()}>Xuất tệp sao lưu</Nut>
+        <a href={duong('them')} className="inline-flex min-h-11 items-center gap-2 rounded-lg border border-vien bg-mat px-3.5 font-medium hover:bg-chon"><Hinh ten="them" />Thêm từ của bạn</a>
+        <Nut chinh={chuaSL > 0} disabled={!ds.length && !rieng.length} onClick={() => void taiVe()}>Xuất tệp sao lưu</Nut>
         <Nut onClick={() => tep.current?.click()}>Nhập từ tệp</Nut>
         <input ref={tep} type="file" accept="application/json,.json" hidden aria-label="Tệp sao lưu" onChange={(e) => void nhapTep(e.target.files?.[0])} />
       </div>

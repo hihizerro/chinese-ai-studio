@@ -30,6 +30,18 @@ export function tachAmTiet(py: string): AmTiet[] {
 
 export const hienPinyin = (py: string) => tachAmTiet(py).map((a) => a.chu).join(' ');
 
+/** Đưa "nǐ hǎo" hoặc "ni3 hao3" về dạng số "ni3 hao3". Trả null nếu có phần không phải Pinyin. */
+export function pinyinSo(s: string): string | null {
+  const am = s.normalize('NFC').replace(/([0-5])(?=\p{L})/gu, '$1 ').replace(/[’'\-·]/g, ' ').split(/\s+/).filter(Boolean).map((x) => {
+    let t = 0;
+    const c = x.normalize('NFD').replace(/[\u0304\u0301\u030c\u0300]/g, (d) => { t = DAU[d]; return ''; })
+      .normalize('NFC').replace(/u:|v/g, 'ü').replace(/U:|V/g, 'Ü');
+    const m = c.match(/^([a-zü]+)([0-5]?)$/i);
+    return m && m[1] + (Number(m[2]) || t || 5);
+  });
+  return am.length && am.every(Boolean) ? am.join(' ') : null;
+}
+
 export interface TruyVanPinyin {
   /** Chỉ gồm a-z, ü viết là v. */
   chu: string;

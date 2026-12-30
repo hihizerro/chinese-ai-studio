@@ -113,6 +113,71 @@ const daDung = new Set();
 const reBT = /^(Tên riêng: )?(biến thể|dạng (cũ|cổ))/i;
 const chinh = new Set();
 for (const e of muc.values()) if (!e.ds.some((d) => d.nghia.some((n) => reBT.test(n)))) chinh.add(`${e.gian}|${e.py.toLowerCase()}`);
+
+// --- Từ bổ sung: data/bo-sung.csv (soạn riêng) và data/wikipedia.tsv (scripts/loc-wikipedia.mjs) ---
+// Pinyin và dạng phồn thể còn trống thì suy từ các từ đã có trong CVDICT
+const tuCo = new Map(); // mặt chữ (giản hoặc phồn) -> mục có cách đọc hợp lý nhất
+const doiChu = { phon: new Map(), gian: new Map() }; // chữ giản -> chữ phồn hay gặp nhất, và ngược lại
+for (const e of muc.values()) {
+  const kP = [...e.phon], kG = [...e.gian], bt = e.rieng || reBT.test(e.ds[0].nghia[0]);
+  if (kP.length === kG.length) kP.forEach((p, i) => { for (const [m, a, b] of [[doiChu.phon, kG[i], p], [doiChu.gian, p, kG[i]]]) { if (!m.has(a)) m.set(a, new Map()); m.get(a).set(b, (m.get(a).get(b) ?? 0) + 1); } });
+  if (e.py.split(' ').length !== kP.length) continue;
+  const diem = (bt ? -10 : 0) + (kP.length === 1 ? tiLeDoc(e.gian, e.py.toLowerCase()) : macDinh.has(`${e.gian}|${e.py.toLowerCase()}`) ? 2 : e.py.endsWith('5') ? 1 : 0);
+  for (const c of new Set([e.phon, e.gian])) if (!(tuCo.get(c)?.diem >= diem)) tuCo.set(c, { phon: e.phon, gian: e.gian, py: e.py.toLowerCase(), diem });
+}
+// Giữ nguyên chữ nếu bản thân nó cũng hay dùng ở dạng kia (里, 松, 谷), không thì lấy chữ gặp nhiều nhất (后 -> 後, 几 -> 幾)
+const hayGap = (m, c) => {
+  const x = m.get(c), ds = x ? [...x].sort((a, b) => b[1] - a[1]) : [];
+  return !x || (x.get(c) ?? 0) >= 0.2 * ds.reduce((t, a) => t + a[1], 0) ? c : ds[0][0];
+};
+// Chữ đứng lẻ trong tên phiên âm không đọc như hư từ; vài họ có âm riêng
+const LE = { 地: 'di4', 佛: 'fo2', 什: 'shi2', 塞: 'sai4', 伽: 'jia1', 伯: 'bo2', 柏: 'bo2', 泊: 'bo2', 得: 'de2', 了: 'liao3', 都: 'du1', 吗: 'ma3', 嗎: 'ma3', 行: 'xing2' };
+const HO = { 朴: 'piao2', 曾: 'zeng1', 任: 'ren2', 单: 'shan4', 單: 'shan4', 查: 'zha1', 解: 'xie4', 仇: 'qiu2', 区: 'ou1', 區: 'ou1' };
+const suy = (tu, laTen) => {
+  const k = [...tu], coPhon = k.some((c) => hayGap(doiChu.gian, c) !== c), r = { phon: '', gian: '', py: [] };
+  for (let i = 0; i < k.length;) {
+    let j = Math.min(k.length, i + 8);
+    while (j > i + 1 && !(tuCo.get(k.slice(i, j).join(''))?.diem > -5)) j--;
+    const doan = k.slice(i, j).join(''), e = tuCo.get(doan);
+    if (j > i + 1) { r.phon += coPhon ? doan : e.phon; r.gian += e.gian; r.py.push(e.py); } else {
+      const py = doan === '·' ? '·' : (laTen && ((i === 0 && k.length <= 4 && HO[doan]) || LE[doan])) || e?.py;
+      if (!py) return null;
+      r.phon += coPhon ? doan : hayGap(doiChu.phon, doan); r.gian += hayGap(doiChu.gian, doan); r.py.push(py);
+    }
+    i = j;
+  }
+  return { ...r, py: r.py.join(' ') };
+};
+const matChu = new Set([...muc.values()].flatMap((e) => [e.phon, e.gian]));
+const themMuc = (e, nghia, wiki, rieng) => {
+  const khoa = `${e.phon}|${e.gian}|${e.py.toLowerCase()}`, cu = muc.get(khoa);
+  // CVDICT chỉ có nghĩa tên riêng (山上 = họ Yamagami) thì thêm nghĩa thường
+  if (cu?.rieng && !wiki) { cu.rieng = false; cu.py = e.py; cu.ds.push({ rieng: false, nghia }); return 1; }
+  if (matChu.has(e.phon) || matChu.has(e.gian)) return 0;
+  matChu.add(e.phon).add(e.gian);
+  muc.set(khoa, { ...e, rieng, wiki, ds: [{ rieng, nghia }] });
+  return 1;
+};
+let soBoSung = 0, soWiki = 0;
+for (const l of dong(chu('data/bo-sung.csv')).slice(1)) {
+  const m = l.match(/^([^,]+),([^,]*),([^,]*),(.+)$/);
+  if (!m) throw new Error(`data/bo-sung.csv: dòng sai định dạng: ${l}`);
+  const s = suy(m[1], false);
+  const e = { gian: m[1], phon: m[2] || s?.phon, py: m[3] || s?.py };
+  if (!e.phon || e.py?.split(' ').length !== [...m[1]].length) throw new Error(`data/bo-sung.csv: thiếu hoặc sai Pinyin: ${l}`);
+  if (!themMuc(e, m[4].split('/').map((n) => n.trim()).filter(Boolean), false, false)) console.warn('bo-sung.csv: từ điển đã có', m[1]);
+  else soBoSung++;
+}
+for (const l of dong(chu('data/wikipedia.tsv'))) {
+  const [c, vi] = l.split('\t');
+  const ten = vi.replace(/ \(.*$/, ''); // phần trong ngoặc chỉ là chú thích
+  const rieng = /\s\p{Lu}/u.test(ten) || !ten.includes(' ');
+  const s = suy(c, true);
+  if (!s) continue;
+  if (rieng) s.py = s.py[0].toUpperCase() + s.py.slice(1);
+  soWiki += themMuc(s, [(rieng ? vi : vi[0].toLowerCase() + vi.slice(1)).replace(/\//g, ' ')], true, rieng);
+}
+
 const thongKe = { hvDu: 0, hvSuy: 0, hvThieu: 0, tanSuat: 0, tuLoai: 0, hsk: 0 };
 const ra = [];
 for (const e of muc.values()) {
@@ -137,7 +202,7 @@ for (const e of muc.values()) {
   if (f) thongKe.tanSuat++; if (tl) thongKe.tuLoai++; if (cap) thongKe.hsk++;
   const kMD = `${e.gian}|${e.py.toLowerCase()}`, md = macDinh.has(kMD) && !e.rieng && !bienThe;
   if (md) daDung.add(kMD);
-  const co = (e.rieng ? 'r' : '') + (bienThe ? 'b' : '') + (chac || thieu ? '' : 's') + (md ? 'd' : '');
+  const co = (e.rieng ? 'r' : '') + (bienThe ? 'b' : '') + (chac || thieu ? '' : 's') + (md ? 'd' : '') + (e.wiki ? 'w' : '');
   ra.push([e.phon, e.gian === e.phon ? '' : e.gian, e.py, hanViet, Math.round(f * 100) / 100, tl, cap, co, nghia.join('/').replace(/\t/g, ' ')].join('\t'));
 }
 
@@ -185,9 +250,11 @@ for (const [a, b] of [['mmah.json', 'mmah.json'], ['hanzilookup.min.js', 'hanzil
 
 const { ngayTai } = JSON.parse(chu('data/raw/phien-ban.json'));
 const nguon = {
-  ngayTai, thongKe: { mucTu: ra.length, chu: dsChu.length, viDu: viDu.length, hieuChinh: soHieuChinh, ...thongKe },
+  ngayTai, thongKe: { mucTu: ra.length, chu: dsChu.length, viDu: viDu.length, hieuChinh: soHieuChinh, boSung: soBoSung, wikipedia: soWiki, ...thongKe },
   ds: [
     { ten: 'CVDICT', dung: 'Từ, Pinyin, nghĩa tiếng Việt', gp: 'CC BY-SA 4.0', url: 'https://github.com/ph0ngp/CVDICT', ghi: 'Tác giả Phong Phan, dịch từ CC-CEDICT (MDBG). Phần lớn do AI dịch. App này gộp mục trùng và đổi ký hiệu ü.' },
+    { ten: 'Wikipedia tiếng Việt', dung: `Thêm ${soWiki.toLocaleString('vi-VN')} tên riêng và thuật ngữ`, gp: 'CC BY-SA 4.0', url: 'https://vi.wikipedia.org', ghi: 'Lấy từ cặp tên bài Trung–Việt. Pinyin và một số chữ phồn thể do máy suy ra.' },
+    { ten: 'Bảng bổ sung của app', dung: `Thêm ${soBoSung.toLocaleString('vi-VN')} từ thông dụng và từ mới`, gp: 'CC BY-SA 4.0', url: 'https://github.com/hihizerro/chinese-ai-studio/blob/main/data/bo-sung.csv', ghi: 'Nghĩa do AI soạn, chưa được người bản ngữ xác minh.' },
     { ten: 'hanviet-pinyin-wordlist', dung: 'Âm Hán Việt theo cách đọc', gp: 'MIT', url: 'https://github.com/ph0ngp/hanviet-pinyin-wordlist', ghi: `Tác giả Phong Phan. App áp thêm ${soHieuChinh} dòng hiệu chỉnh trong data/hieu-chinh.csv.` },
     { ten: 'jieba', dung: 'Tần suất, tách từ, từ loại dự phòng', gp: 'MIT', url: 'https://github.com/fxsjy/jieba', ghi: 'Tác giả Sun Junyi.' },
     { ten: 'complete-hsk-vocabulary', dung: 'Cấp HSK, từ loại', gp: 'MIT', url: 'https://github.com/drkameleon/complete-hsk-vocabulary', ghi: 'Danh sách do cộng đồng tổng hợp, không phải bản chính thức.' },

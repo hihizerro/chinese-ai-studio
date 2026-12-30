@@ -234,6 +234,76 @@ test('lưu, ghi chú, mở lại, xuất, xóa, nhập', async ({ page }) => {
   await expect(page.getByRole('status')).toContainText('không phải bản sao lưu');
 });
 
+test('tự thêm từ: điền sẵn, báo lỗi, tra, sửa, sao lưu, xóa', async ({ page }) => {
+  await mo(page);
+  await tim(page, '阿花饭店');
+  await page.getByRole('link', { name: 'Thêm “阿花饭店” vào từ điển' }).click();
+  await expect(page.getByLabel('Pinyin', { exact: true })).toHaveValue('ā huā fàn diàn');
+  await expect(page.getByLabel('Phồn thể')).toHaveValue('阿花飯店');
+  const them = page.getByRole('button', { name: 'Thêm vào từ điển' });
+  await them.click();
+  await expect(page.getByRole('alert')).toContainText('ít nhất một nghĩa');
+  await page.getByLabel(/^Nghĩa tiếng Việt/).fill('quán cơm A Hoa\nchỗ ăn trưa');
+  await page.getByLabel('Pinyin', { exact: true }).fill('a1 hua1 fan4');
+  await them.click();
+  await expect(page.getByRole('alert')).toContainText('4 chữ nhưng 3 âm tiết');
+  await page.getByLabel('Pinyin', { exact: true }).fill('a1 hua1 fan4 dian4');
+  await page.screenshot({ path: 'test-results/anh/them-tu.png', fullPage: true });
+  await them.click();
+  await expect(page.getByRole('status')).toContainText('Đã thêm “阿花饭店”');
+  await expect(page.getByRole('heading', { name: 'Từ bạn đã thêm (1)' })).toBeVisible();
+
+  // Tải lại vẫn còn, tra bằng nghĩa tiếng Việt
+  await mo(page, '/#/tra');
+  await page.reload();
+  await tim(page, 'chỗ ăn trưa');
+  const ct = page.getByRole('article', { name: 'Chi tiết 阿花饭店' });
+  await expect(ct).toContainText('Nghĩa bạn thêm');
+  await expect(ct).not.toContainText('Dịch máy');
+  await ct.getByRole('link', { name: 'Sửa nghĩa bạn thêm' }).click();
+  await page.getByLabel(/^Nghĩa tiếng Việt/).fill('tiệm cơm A Hoa');
+  await page.getByRole('button', { name: 'Lưu thay đổi' }).click();
+  await expect(ct).toContainText('tiệm cơm A Hoa');
+
+  // Thêm nghĩa cho từ đã có
+  await page.goto('/#/tra?q=你好');
+  await page.getByRole('link', { name: 'Thêm nghĩa của bạn' }).click();
+  await expect(page.getByLabel('Chữ Hán')).toHaveValue('你好');
+  await page.getByLabel(/^Nghĩa tiếng Việt/).fill('câu chào đầu tiên tôi học');
+  await them.click();
+  const nh = page.getByRole('article', { name: 'Chi tiết 你好' });
+  await expect(nh).toContainText('câu chào đầu tiên tôi học');
+  await expect(nh).toContainText('xin chào');
+
+  // Sao lưu, xóa hết, nhập lại
+  await page.goto('/#/so-tay');
+  await expect(page.getByText('2 từ tự thêm')).toBeVisible();
+  const [tai] = await Promise.all([page.waitForEvent('download'), page.getByRole('button', { name: 'Xuất tệp sao lưu' }).click()]);
+  const tep = await tai.path();
+  page.on('dialog', (d) => d.accept());
+  await page.getByRole('link', { name: 'Thêm từ của bạn' }).click();
+  await page.getByRole('button', { name: 'Xóa 阿花饭店' }).click();
+  await page.getByRole('button', { name: 'Xóa 你好' }).click();
+  await expect(page.getByText('Chưa có từ nào.')).toBeVisible();
+  await page.goto('/#/tra?q=阿花饭店');
+  await expect(page.getByRole('link', { name: 'Thêm “阿花饭店” vào từ điển' })).toBeVisible();
+  await page.goto('/#/so-tay');
+  await page.getByLabel('Tệp sao lưu').setInputFiles(tep);
+  await expect(page.getByRole('status')).toContainText('2 từ tự thêm');
+  await page.goto('/#/tra?q=阿花饭店');
+  await expect(ct).toContainText('tiệm cơm A Hoa');
+});
+
+test('xem thêm kết quả vượt quá 60, giữ nguyên bộ lọc', async ({ page }) => {
+  await mo(page, '/#/tra?q=shi');
+  await page.getByRole('group', { name: 'Lọc kết quả' }).getByRole('button', { name: /^Pinyin/ }).click();
+  const hang = page.getByLabel('Kết quả').locator('ul a');
+  await expect(hang).toHaveCount(60);
+  await page.getByRole('button', { name: 'Xem thêm 60 kết quả' }).click();
+  await expect(hang).toHaveCount(120);
+  await expect(page.getByRole('button', { name: /^Pinyin/ })).toHaveAttribute('aria-pressed', 'true');
+});
+
 test('mất mạng vẫn mở app, tra từ, viết tay và xem sổ tay', async ({ page, context }) => {
   await mo(page);
   await page.evaluate(async () => { await navigator.serviceWorker.ready; });
@@ -273,7 +343,7 @@ for (const w of [320, 375, 768, 1024, 1440]) {
   test(`rộng ${w}px không cuộn ngang`, async ({ page }) => {
     await page.setViewportSize({ width: w, height: 800 });
     await mo(page);
-    for (const [ten, d] of [['trang-chu', '#/tra'], ['ket-qua', '#/tra?q=shi'], ['chi-tiet', '#/tra?q=行&k=行|xing2'], ['dai', '#/tra?q=图书馆&k=圖書館|tu2 shu1 guan3'], ['cau', '#/cau?v=我在银行工作，他长得很高。不是一个好地方！Hello'], ['so-tay', '#/so-tay'], ['cai-dat', '#/cai-dat']]) {
+    for (const [ten, d] of [['trang-chu', '#/tra'], ['ket-qua', '#/tra?q=shi'], ['chi-tiet', '#/tra?q=行&k=行|xing2'], ['dai', '#/tra?q=图书馆&k=圖書館|tu2 shu1 guan3'], ['cau', '#/cau?v=我在银行工作，他长得很高。不是一个好地方！Hello'], ['so-tay', '#/so-tay'], ['them', '#/them?q=图书馆'], ['cai-dat', '#/cai-dat']]) {
       await page.goto('/' + d);
       await page.waitForTimeout(450);
       const thua = await page.evaluate(() => document.documentElement.scrollWidth - document.documentElement.clientWidth);

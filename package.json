@@ -5,6 +5,7 @@
   "type": "module",
   "scripts": {
     "tai-du-lieu": "node scripts/tai-du-lieu.mjs",
+    "loc-wikipedia": "node scripts/loc-wikipedia.mjs",
     "ghep-tu-dien": "node scripts/ghep-tu-dien.mjs",
     "dev": "vite",
     "build": "tsc --noEmit && vite build",

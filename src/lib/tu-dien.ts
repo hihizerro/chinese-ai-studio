@@ -1,6 +1,6 @@
 import { phanTichPinyin, phatThanh } from './pinyin';
 import { boDau, chuanTruyVan, khoaNghia } from './viet';
-import type { CauViDu, ChiTiet, KetQuaTra, LoaiNhom, Muc, Nhom, ThongTinChu, TuTrongCau } from './kieu';
+import type { CauViDu, ChiTiet, GoiY, KetQuaTra, LoaiNhom, Muc, Nhom, ThongTinChu, TuRieng, TuTrongCau } from './kieu';
 
 const TONG_TAN_SUAT = 60_101_967; // tổng tần suất của jieba
 const GIOI_HAN = 60;
@@ -11,7 +11,7 @@ const enum C { phon, gian, py, hv, f, loai, hsk, co, nghia }
 
 export class TuDien {
   private d: string[][];
-  private f: Float64Array;
+  private f: number[];
   private pyV: string[] = [];
   private pyU: string[] = [];
   private hvBo: string[] = [];
@@ -22,22 +22,17 @@ export class TuDien {
   private cau: string[][];
   private tuCau: Set<string>[] | null = null;
   private daiNhat = 1;
+  private soGoc: number;
+  /** Mục gốc bị thêm nghĩa riêng -> dòng ban đầu */
+  private banDau = new Map<number, string[]>();
+  private soThem = new Map<number, number>();
+  private gioiHan = GIOI_HAN;
 
   constructor(tuDien: string, chu: string, viDu: string) {
     this.d = tuDien.split('\n').map((l) => l.split('\t'));
-    this.f = Float64Array.from(this.d, (p) => Number(p[C.f]));
-    this.d.forEach((p, i) => {
-      const v = p[C.py].toLowerCase().replace(/ü/g, 'v').replace(/[^a-z]/g, '');
-      this.pyV.push(v);
-      this.pyU.push(v.replace(/v/g, 'u'));
-      this.hvBo.push(boDau(p[C.hv]));
-      this.viBo.push(boDau(khoaNghia(p[C.nghia].split('/'))));
-      for (const m of p[C.gian] ? [p[C.phon], p[C.gian]] : [p[C.phon]]) {
-        const ds = this.mat.get(m);
-        if (ds) ds.push(i); else this.mat.set(m, [i]);
-        if (m.length > this.daiNhat) this.daiNhat = Math.min(m.length, 16);
-      }
-    });
+    this.f = this.d.map((p) => Number(p[C.f]));
+    this.soGoc = this.d.length;
+    this.d.forEach((_, i) => this.chiMuc(i));
     for (const l of chu.split('\n')) {
       const p = l.split('\t');
       this.chu.set(p[0], p);
@@ -52,12 +47,70 @@ export class TuDien {
 
   get soMuc() { return this.d.length; }
 
+  private chiMuc(i: number) {
+    const p = this.d[i];
+    const v = p[C.py].toLowerCase().replace(/ü/g, 'v').replace(/[^a-z]/g, '');
+    this.pyV[i] = v;
+    this.pyU[i] = v.replace(/v/g, 'u');
+    this.hvBo[i] = boDau(p[C.hv]);
+    this.viBo[i] = boDau(khoaNghia(p[C.nghia].split('/')));
+    for (const m of p[C.gian] ? [p[C.phon], p[C.gian]] : [p[C.phon]]) {
+      const ds = this.mat.get(m);
+      if (ds) ds.push(i); else this.mat.set(m, [i]);
+      if (m.length > this.daiNhat) this.daiNhat = Math.min(m.length, 16);
+    }
+  }
+
+  /** Nạp toàn bộ từ người dùng tự thêm (thay cho lần nạp trước). Từ đã có thì nghĩa của họ đứng đầu, chưa có thì thành mục mới. */
+  datRieng(ds: TuRieng[]) {
+    for (const [i, p] of this.banDau) { this.d[i] = p; this.viBo[i] = boDau(khoaNghia(p[C.nghia].split('/'))); }
+    this.banDau.clear();
+    this.soThem.clear();
+    while (this.d.length > this.soGoc) {
+      const p = this.d.pop()!;
+      for (const m of p[C.gian] ? [p[C.phon], p[C.gian]] : [p[C.phon]]) { const v = this.mat.get(m)!; v.pop(); if (!v.length) this.mat.delete(m); }
+      for (const x of [this.f, this.pyV, this.pyU, this.hvBo, this.viBo]) x.pop();
+    }
+    this.tuCau = null;
+    for (const t of ds) {
+      const nghia = t.nghia.join('/');
+      let i = this.timKhoa(t.khoa);
+      if (i >= 0) {
+        const p = this.d[i];
+        this.banDau.set(i, p);
+        this.d[i] = p.with(C.nghia, `${nghia}/${p[C.nghia]}`);
+        this.viBo[i] = boDau(khoaNghia(this.d[i][C.nghia].split('/')));
+      } else {
+        // Tần suất vừa đủ để được tách thành một từ trong câu, nhưng không lấn cách đọc có sẵn của cùng chữ
+        const co = Math.max(0, ...(this.mat.get(t.gian) ?? []).map((j) => this.f[j]));
+        const f = this.mat.has(t.gian) ? co / 2 : 3000;
+        i = this.d.push([t.phon, t.gian === t.phon ? '' : t.gian, t.py, t.hv, String(f), '', '', '', nghia]) - 1;
+        this.f.push(f);
+        this.chiMuc(i);
+      }
+      this.soThem.set(i, t.nghia.length);
+    }
+  }
+
+  /** Đoán Pinyin, Hán Việt, phồn thể cho một từ sắp thêm. */
+  goiY(chu: string): GoiY {
+    const ds = this.tachCau(chu.trim()).filter((t) => t.chu.trim());
+    const lay = (f: (m: Muc) => string, thay: (c: string) => string) => ds.map((t) => (t.muc[0] ? f(t.muc[0]) : thay(t.chu)));
+    return {
+      gian: lay((m) => m.gian, (c) => c).join(''), phon: lay((m) => m.phon, (c) => c).join(''),
+      py: lay((m) => m.py.toLowerCase(), (c) => (laHan(c) ? '?' : c)).join(' '),
+      hv: lay((m) => m.hv, () => '').filter((h) => /[^?\s]/.test(h)).join(' '),
+      daCo: (this.mat.get(chu.trim()) ?? []).map((i) => this.muc(i)),
+    };
+  }
+
   muc(i: number): Muc {
     const p = this.d[i];
     return {
       khoa: `${p[C.phon]}|${p[C.py].toLowerCase()}`,
       phon: p[C.phon], gian: p[C.gian] || p[C.phon], py: p[C.py], hv: p[C.hv],
       hvSuy: p[C.co].includes('s'), rieng: p[C.co].includes('r'), bienThe: p[C.co].includes('b'),
+      wiki: p[C.co].includes('w'), them: this.soThem.get(i) ?? 0,
       tanSuat: this.f[i], loai: p[C.loai] ? p[C.loai].split(',') : [], hsk: p[C.hsk] ? p[C.hsk].split(',') : [],
       nghia: p[C.nghia].split('/'),
     };
@@ -66,7 +119,7 @@ export class TuDien {
   /** Điểm cộng theo độ phổ biến, dùng chung cho mọi kiểu tra. */
   private phoBien(i: number) {
     const co = this.d[i][C.co];
-    return Math.log10(1 + this.f[i]) * 6 - (co.includes('b') ? 40 : 0) - (co.includes('r') ? 8 : 0);
+    return Math.log10(1 + this.f[i]) * 6 - (co.includes('b') ? 40 : 0) - (co.includes('r') ? 8 : 0) - (co.includes('w') ? 6 : 0);
   }
 
   /** Người học tra theo nghĩa thường cần từ cơ bản: cộng điểm cho cấp HSK 1-5 (đề cương 2026). */
@@ -77,10 +130,11 @@ export class TuDien {
 
   private nhom(loai: LoaiNhom, diem: Map<number, number>): Nhom & { cao: number } {
     const ds = [...diem].sort((a, b) => b[1] - a[1]);
-    return { loai, tong: ds.length, muc: ds.slice(0, GIOI_HAN).map(([i]) => this.muc(i)), cao: ds[0]?.[1] ?? -Infinity };
+    return { loai, tong: ds.length, muc: ds.slice(0, this.gioiHan).map(([i]) => this.muc(i)), cao: ds[0]?.[1] ?? -Infinity };
   }
 
-  tra(qGoc: string): KetQuaTra {
+  tra(qGoc: string, gioiHan = GIOI_HAN): KetQuaTra {
+    this.gioiHan = gioiHan;
     const q = qGoc.normalize('NFC').trim();
     if (!q) return { nhom: [], cau: null };
     if (laHan(q)) return this.traHan(q);
@@ -261,8 +315,8 @@ export class TuDien {
     });
     const cachDocKhac = (this.mat.get(muc.gian) ?? []).filter((j) => j !== i)
       .sort((a, b) => this.phoBien(b) - this.phoBien(a)).map((j) => this.muc(j));
-    const ghep = this.traHan(muc.gian).nhom.find((n) => n.loai === 'ghep')?.muc.slice(0, 24) ?? [];
-    return { muc, cachDocKhac, chu, ghep, viDu: this.viDu(muc) };
+    const ghep = this.traHan(muc.gian).nhom.find((n) => n.loai === 'ghep');
+    return { muc, cachDocKhac, chu, ghep: ghep?.muc.slice(0, 24) ?? [], tongGhep: ghep?.tong ?? 0, viDu: this.viDu(muc) };
   }
 
   private viDu(m: Muc): CauViDu[] {

@@ -10,12 +10,21 @@ import { duong, Hinh, thayDuong, useApp, useRong } from './chung';
 const TEN: Record<LoaiNhom, string> = { 'chinh-xac': 'Khớp đúng', ghep: 'Từ có chứa', pinyin: 'Theo Pinyin', 'han-viet': 'Theo âm Hán Việt', nghia: 'Theo nghĩa tiếng Việt' };
 const MAU = [['你好', 'chữ Hán'], ['ni3 hao3', 'Pinyin số'], ['xuexi', 'Pinyin không dấu'], ['ngân hàng', 'Hán Việt'], ['cảm ơn', 'tiếng Việt']];
 
+const BUOC = 60;
+const RE_HAN = /\p{Script=Han}/u;
+/** Lối thêm từ mới, điền sẵn chữ đang tra nếu là chữ Hán. */
+const ThemTu = ({ q }: { q: string }) => {
+  const han = RE_HAN.test(q) && [...q].length <= 30 ? q : '';
+  return <a href={duong('them', { q: han })} className="inline-flex min-h-11 items-center gap-1.5 font-medium text-ngoc underline underline-offset-3"><Hinh ten="them" />{han ? `Thêm “${han}” vào từ điển` : 'Thêm từ của bạn'}</a>;
+};
+
 export function TrangTra({ q, k }: { q: string; k: string }) {
   const { bao } = useApp();
   const rong = useRong(1024);
   const [chu, datChu] = useState(q);
   const [kq, datKQ] = useState<{ q: string; kq: KetQuaTra } | null>(null);
   const [loc, datLoc] = useState<LoaiNhom | null>(null);
+  const [sl, datSL] = useState(BUOC); // số kết quả mỗi nhóm
   const [viet, datViet] = useState(false);
   const [ls, datLS] = useState<LichSu[]>([]);
   const o = useRef<HTMLInputElement>(null);
@@ -28,10 +37,11 @@ export function TrangTra({ q, k }: { q: string; k: string }) {
     const t = setTimeout(() => {
       if (chu !== cuoi.current) { cuoi.current = chu; thayDuong(duong('tra', { q: chu })); }
       if (!chu.trim()) { datKQ(null); return; }
-      tra(chu.slice(0, 200)).then((r) => { if (con) { datKQ({ q: chu, kq: r }); datLoc(null); } }, (e: Error) => bao(e.message));
+      tra(chu.slice(0, 200), sl).then((r) => { if (con) datKQ({ q: chu, kq: r }); }, (e: Error) => bao(e.message));
     }, 110);
     return () => { con = false; clearTimeout(t); };
-  }, [chu, bao]);
+  }, [chu, sl, bao]);
+  useEffect(() => { datLoc(null); datSL(BUOC); }, [chu]);
   useEffect(() => { if (k) void ghiLichSu(q); }, [k, q]);
   useEffect(() => {
     const doc = () => void lichSu().then(datLS);
@@ -73,6 +83,7 @@ export function TrangTra({ q, k }: { q: string; k: string }) {
             <ul className="mt-2 flex flex-wrap gap-2">
               {MAU.map(([m, t]) => <li key={m}><button type="button" onClick={() => datChu(m)} className="min-h-11 rounded-lg border border-vien bg-mat px-3 hover:bg-chon">{m} <span className="text-sm text-phu">{t}</span></button></li>)}
             </ul>
+            <div className="mt-2"><ThemTu q="" /></div>
           </section>
           {ls.length > 0 && (
             <section>
@@ -91,6 +102,7 @@ export function TrangTra({ q, k }: { q: string; k: string }) {
                 <section className="grid gap-2">
                   <h2 className="font-semibold">{kq.kq.cau.length > 1 ? 'Không có mục từ trọn vẹn, đã tách thành từng từ' : 'Tách từ'}</h2>
                   <CauTachTu cau={kq.kq.cau} />
+                  {/^\p{Script=Han}{2,12}$/u.test(kq.q.trim()) && <div><ThemTu q={kq.q.trim()} /></div>}
                 </section>
               )}
               {nhom.length > 1 && (
@@ -111,11 +123,16 @@ export function TrangTra({ q, k }: { q: string; k: string }) {
                     <h2 className="font-semibold">{TEN[n.loai]}</h2>
                     <ul className="mt-1 divide-y divide-vien border-y border-vien">{ds.map((m) => <li key={m.khoa + m.gian}><HangTu m={m} q={chu} chon={m.khoa === khoa} /></li>)}</ul>
                     {ds.length < n.muc.length ? <button type="button" onClick={() => { datLoc(n.loai); scrollTo({ top: 0 }); }} className="min-h-11 font-medium text-ngoc underline underline-offset-3">Xem thêm ({n.tong} kết quả)</button>
-                      : n.tong > ds.length && <p className="py-2 text-sm text-phu">Đang hiện {ds.length} kết quả phổ biến nhất trong {n.tong}. Gõ rõ hơn để thu hẹp.</p>}
+                      : n.tong > ds.length && (
+                        <div className="flex flex-wrap items-center gap-x-3">
+                          <button type="button" onClick={() => datSL(sl + BUOC)} className="min-h-11 font-medium text-ngoc underline underline-offset-3">Xem thêm {Math.min(BUOC, n.tong - ds.length)} kết quả</button>
+                          <span className="text-sm text-phu">Đang hiện {ds.length.toLocaleString('vi-VN')} trong {n.tong.toLocaleString('vi-VN')}</span>
+                        </div>
+                      )}
                   </section>
                 );
               })}
-              {!nhom.length && !kq.kq.cau && <p className="text-phu">Không tìm thấy “{kq.q.trim()}”. Thử bỏ dấu, viết cách từng âm tiết, hoặc dùng một từ ngắn hơn.</p>}
+              {!nhom.length && !kq.kq.cau && <div><p className="text-phu">Không tìm thấy “{kq.q.trim()}”. Thử bỏ dấu, viết cách từng âm tiết, hoặc dùng một từ ngắn hơn.</p><ThemTu q={kq.q.trim()} /></div>}
             </div>
           )}
           {khoa && <div className="min-w-0 lg:border-l lg:border-vien lg:pl-8"><ChiTietTu khoa={khoa} q={chu} onLui={rong ? undefined : () => { location.hash = duong('tra', { q }); }} /></div>}

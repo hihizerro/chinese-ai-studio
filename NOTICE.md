@@ -8,6 +8,18 @@ Tệp này do `npm run ghep-tu-dien` tạo. Ngày tải dữ liệu: 2026-12-29.
 - Nguồn: https://github.com/ph0ngp/CVDICT
 - Tác giả Phong Phan, dịch từ CC-CEDICT (MDBG). Phần lớn do AI dịch. App này gộp mục trùng và đổi ký hiệu ü.
 
+## Wikipedia tiếng Việt
+- Dùng cho: Thêm 32.195 tên riêng và thuật ngữ
+- Giấy phép: CC BY-SA 4.0
+- Nguồn: https://vi.wikipedia.org
+- Lấy từ cặp tên bài Trung–Việt. Pinyin và một số chữ phồn thể do máy suy ra.
+
+## Bảng bổ sung của app
+- Dùng cho: Thêm 707 từ thông dụng và từ mới
+- Giấy phép: CC BY-SA 4.0
+- Nguồn: https://github.com/hihizerro/chinese-ai-studio/blob/main/data/bo-sung.csv
+- Nghĩa do AI soạn, chưa được người bản ngữ xác minh.
+
 ## hanviet-pinyin-wordlist
 - Dùng cho: Âm Hán Việt theo cách đọc
 - Giấy phép: MIT

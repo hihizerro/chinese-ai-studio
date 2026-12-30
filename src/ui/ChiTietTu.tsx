@@ -13,6 +13,9 @@ export const NhanMay = () => (
   <span className="inline-block rounded border border-canh/50 px-1.5 py-0.5 text-xs text-canh" title="Nghĩa lấy từ CVDICT, phần lớn do AI dịch từ CC-CEDICT">Dịch máy, chưa xác minh</span>
 );
 
+const NhanNguon = ({ m }: { m: Muc }) => (m.wiki
+  ? <span className="inline-block rounded border border-vien px-1.5 py-0.5 text-xs text-phu">Tên bài Wikipedia, Pinyin do máy suy ra</span> : <NhanMay />);
+
 export function ChiTietTu({ khoa, q, onLui }: { khoa: string; q: string; onLui?: () => void }) {
   const { cd, bao } = useApp();
   const [ct, dat] = useState<ChiTiet | null | undefined>(undefined);
@@ -39,7 +42,7 @@ export function ChiTietTu({ khoa, q, onLui }: { khoa: string; q: string; onLui?:
   const chuChinh = cd.chu === 'gian' ? m.gian : m.phon, chuPhu = cd.chu === 'gian' ? m.phon : m.gian;
   const lang = cd.chu === 'gian' ? 'zh-Hans' : 'zh-Hant', langPhu = cd.chu === 'gian' ? 'zh-Hant' : 'zh-Hans';
   const k = [...chuChinh];
-  const nghia = m.nghia.filter((n) => !n.startsWith('LT:')), lt = m.nghia.filter((n) => n.startsWith('LT:'));
+  const rieng = m.nghia.slice(0, m.them), nghia = m.nghia.slice(m.them).filter((n) => !n.startsWith('LT:')), lt = m.nghia.filter((n) => n.startsWith('LT:'));
   const to = k.length <= 2 ? 'w-28 text-[5rem]' : k.length <= 4 ? 'w-18 text-[3.2rem]' : 'w-13 text-[2.3rem]';
 
   const doiLuu = async () => {
@@ -77,12 +80,19 @@ export function ChiTietTu({ khoa, q, onLui }: { khoa: string; q: string; onLui?:
       </header>
 
       <section>
-        <div className="flex flex-wrap items-center gap-x-3 gap-y-1"><h2 className="text-lg font-semibold">Nghĩa</h2><NhanMay /></div>
+        {rieng.length > 0 && (
+          <div className="mb-4">
+            <h2 className="text-lg font-semibold">Nghĩa bạn thêm</h2>
+            <ol className="mt-2 grid list-decimal gap-1 pl-6 marker:text-phu">{rieng.map((n, i) => <li key={i} className="pl-1 text-[1.05rem] leading-relaxed break-words">{n}</li>)}</ol>
+          </div>
+        )}
+        {nghia.length > 0 && <div className="flex flex-wrap items-center gap-x-3 gap-y-1"><h2 className="text-lg font-semibold">Nghĩa</h2><NhanNguon m={m} /></div>}
         <ol className="mt-2 grid list-decimal gap-1 pl-6 marker:text-phu">
           {nghia.map((n, i) => <li key={i} className="pl-1 text-[1.05rem] leading-relaxed break-words"><VanBanNghia s={n} /></li>)}
         </ol>
         {lt.map((n, i) => <p key={i} className="mt-2"><span className="text-phu">Lượng từ đi kèm: </span><VanBanNghia s={n.slice(3).replace(/,/g, ', ')} /></p>)}
-        <dl className="mt-4 grid gap-1 text-[.95rem]">
+        <a href={duong('them', { k: khoa })} className="mt-2 inline-flex min-h-11 items-center gap-1.5 font-medium text-ngoc underline underline-offset-3">{rieng.length ? 'Sửa nghĩa bạn thêm' : 'Thêm nghĩa của bạn'}</a>
+        <dl className="mt-2 grid gap-1 text-[.95rem]">
           {m.loai.length > 0 && <div><dt className="inline text-phu">Từ loại: </dt><dd className="inline">{m.loai.map((l) => TU_LOAI[l] ?? l).join(', ')}{ct.cachDocKhac.some((x) => !x.bienThe) && <span className="text-phu"> (chung cho mọi cách đọc)</span>}</dd></div>}
           <div><dt className="inline text-phu">Cấp độ: </dt><dd className="inline">
             {m.hsk.length ? (['w', 'n', 'o'] as const).flatMap((p) => m.hsk.filter((h) => h[0] === p).map((h) => `cấp ${tenCap(h[1])} (${TEN_HSK[p]})`)).join('; ') : 'không có trong danh sách HSK'}
@@ -144,6 +154,7 @@ export function ChiTietTu({ khoa, q, onLui }: { khoa: string; q: string; onLui?:
         <section>
           <h2 className="text-lg font-semibold">Từ có chứa <span lang={lang}>{chuChinh}</span></h2>
           <ul className="mt-2 divide-y divide-vien border-y border-vien">{ct.ghep.map((x) => <li key={x.khoa + x.gian}><HangTu m={x} q={q} /></li>)}</ul>
+          {ct.tongGhep > ct.ghep.length && <a href={duong('tra', { q: m.gian })} className="inline-flex min-h-11 items-center font-medium text-ngoc underline underline-offset-3">Xem tất cả {ct.tongGhep.toLocaleString('vi-VN')} từ</a>}
         </section>
       )}
     </article>
@@ -184,6 +195,7 @@ export function HangTu({ m, q, chon = false }: { m: Muc; q: string; chon?: boole
           <Pinyin py={m.py} className="font-medium" />
           {coHV(m.hv) && <span className="text-phu">{m.hv}</span>}
           {phu && <span lang={cd.chu === 'gian' ? 'zh-Hant' : 'zh-Hans'} className="text-phu">{phu}</span>}
+          {m.them > 0 && <span className="text-xs font-medium text-ngoc">Bạn thêm</span>}
           {cap && <span className="text-xs text-phu">HSK {tenCap(cap[1])}</span>}
         </span>
         <span className="line-clamp-2 text-[.95rem] leading-snug">{nghiaGon(m.nghia).slice(0, 5).join('; ')}</span>

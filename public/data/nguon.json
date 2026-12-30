@@ -1,16 +1,18 @@
 {
  "ngayTai": "2026-12-29",
  "thongKe": {
-  "mucTu": 121478,
+  "mucTu": 154379,
   "chu": 14561,
   "viDu": 667,
   "hieuChinh": 9,
-  "hvDu": 119093,
-  "hvSuy": 330,
-  "hvThieu": 2055,
-  "tanSuat": 87447,
-  "tuLoai": 78331,
-  "hsk": 12311
+  "boSung": 707,
+  "wikipedia": 32195,
+  "hvDu": 151777,
+  "hvSuy": 387,
+  "hvThieu": 2215,
+  "tanSuat": 92692,
+  "tuLoai": 83129,
+  "hsk": 12342
  },
  "ds": [
   {
@@ -19,6 +21,20 @@
    "gp": "CC BY-SA 4.0",
    "url": "https://github.com/ph0ngp/CVDICT",
    "ghi": "Tác giả Phong Phan, dịch từ CC-CEDICT (MDBG). Phần lớn do AI dịch. App này gộp mục trùng và đổi ký hiệu ü."
+  },
+  {
+   "ten": "Wikipedia tiếng Việt",
+   "dung": "Thêm 32.195 tên riêng và thuật ngữ",
+   "gp": "CC BY-SA 4.0",
+   "url": "https://vi.wikipedia.org",
+   "ghi": "Lấy từ cặp tên bài Trung–Việt. Pinyin và một số chữ phồn thể do máy suy ra."
+  },
+  {
+   "ten": "Bảng bổ sung của app",
+   "dung": "Thêm 707 từ thông dụng và từ mới",
+   "gp": "CC BY-SA 4.0",
+   "url": "https://github.com/hihizerro/chinese-ai-studio/blob/main/data/bo-sung.csv",
+   "ghi": "Nghĩa do AI soạn, chưa được người bản ngữ xác minh."
   },
   {
    "ten": "hanviet-pinyin-wordlist",

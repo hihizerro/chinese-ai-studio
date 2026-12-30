@@ -1,3 +1,4 @@
+import type { TuRieng } from './lib/kieu';
 import { TuDien } from './lib/tu-dien';
 
 const ctx = self as unknown as { onmessage: ((e: MessageEvent) => void) | null; postMessage(m: unknown): void };
@@ -20,16 +21,18 @@ const ham = {
       .catch((e) => { td = null; throw e; });
     return (await td).soMuc;
   },
-  tra: async (q: string) => (await td)!.tra(q),
+  tra: async (q: string, gioiHan?: number) => (await td)!.tra(q, gioiHan),
+  datRieng: async (ds: TuRieng[]) => (await td)?.datRieng(ds),
+  goiY: async (chu: string) => (await td)!.goiY(chu),
   tachCau: async (s: string) => (await td)!.tachCau(s),
   chiTiet: async (k: string) => (await td)!.chiTiet(k),
 };
 export type HamWorker = typeof ham;
 
 ctx.onmessage = async (e) => {
-  const { id, ten, doi } = e.data as { id: number; ten: keyof HamWorker; doi: string };
+  const { id, ten, doi } = e.data as { id: number; ten: keyof HamWorker; doi: unknown[] };
   try {
-    ctx.postMessage({ id, kq: await ham[ten](doi) });
+    ctx.postMessage({ id, kq: await (ham[ten] as (...d: unknown[]) => unknown)(...doi) });
   } catch (l) {
     ctx.postMessage({ id, loi: l instanceof Error ? l.message : String(l) });
   }

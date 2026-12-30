@@ -72,11 +72,18 @@
    "ghi": "Mỗi câu có liên kết về trang gốc ghi tên người đóng góp."
   },
   {
-   "ten": "HanziLookupJS",
-   "dung": "Nhận diện chữ viết tay",
-   "gp": "GNU GPL; dữ liệu nét: Arphic Public License",
-   "url": "https://github.com/gugray/HanziLookupJS",
-   "ghi": "Gábor Ugray, dựa trên HanziLookup của Jordan Kiang và Make Me a Hanzi."
+   "ten": "Make Me a Hanzi",
+   "dung": "Bút thuận và nét chuẩn để nhận diện chữ viết tay",
+   "gp": "Arphic Public License (toàn văn ở public/data/giay-phep-arphic.txt)",
+   "url": "https://github.com/skishore/makemeahanzi",
+   "ghi": "Tác giả Shaunak Kishore, nét lấy từ phông chữ của Arphic Technology. App rút gọn số điểm trên mỗi nét."
+  },
+  {
+   "ten": "Tomoe",
+   "dung": "Mẫu chữ người viết để huấn luyện bộ nhận diện",
+   "gp": "GNU LGPL 2.1",
+   "url": "https://sourceforge.net/projects/zinnia/",
+   "ghi": "Chỉ dùng lúc huấn luyện. App không chứa bộ mẫu này."
   }
  ]
 }

@@ -1,4 +1,4 @@
-import { expect, test, type Page } from '@playwright/test';
+import { expect, test, type Locator, type Page } from '@playwright/test';
 import { readFileSync } from 'node:fs';
 
 type Net = [number, number][];
@@ -18,6 +18,20 @@ test.beforeEach(({ page }) => {
   page.on('console', (m) => { if (m.type() === 'error') loi.push(m.text()); });
 });
 test.afterEach(() => { expect(loi).toEqual([]); });
+
+/** Viết như tay thật: chậm, tọa độ nhảy từng pixel nên nét có răng cưa. `ds` tính theo ô vuông giữa bảng. */
+const vietCham = async (page: Page, bang: Locator, ds: Net[]) => {
+  const r = (await bang.boundingBox())!, o = Math.min(r.width, r.height), px = (x: number) => Math.round(r.x + r.width / 2 + (x - .5) * o), py = (y: number) => Math.round(r.y + r.height / 2 + (y - .5) * o);
+  for (const n of ds) {
+    await page.mouse.move(px(n[0][0]), py(n[0][1]));
+    await page.mouse.down();
+    for (let i = 1; i < n.length; i++) {
+      const [a, b] = n[i - 1], [x, y] = n[i], k = Math.ceil(Math.hypot(x - a, y - b) * 40);
+      for (let j = 1; j <= k; j++) { const u = px(a + (x - a) * j / k), v = py(b + (y - b) * j / k); await page.mouse.move(u, v + (j % 2)); await page.mouse.move(u, v); }
+    }
+    await page.mouse.up();
+  }
+};
 
 const mo = async (page: Page, d = '/') => { await page.goto(d); await expect(page.getByLabel('Tra từ', { exact: true })).toBeVisible({ timeout: 15_000 }); };
 const tim = (page: Page, q: string) => page.getByLabel('Tra từ', { exact: true }).fill(q);
@@ -63,9 +77,7 @@ test('viết tay bằng chuột: nhận chữ, bỏ nét, ghép thành từ', as
   const vung = page.getByRole('region', { name: 'Bảng viết tay' });
   for (const [c, ds] of Object.entries(CHU)) {
     await viet(ds);
-    const goi = await vung.locator('button[lang]').allTextContents();
-    console.log(`viết ${c}: hạng ${goi.indexOf(c) + 1} trong ${goi.join('')}`);
-    expect(goi).toContain(c);
+    await expect(vung.locator('button[lang]').first()).toHaveText(c);
     await page.getByRole('button', { name: 'Xóa bảng' }).click();
   }
   await viet(CHU['十']);
@@ -204,6 +216,126 @@ test('viết ngang khi điện thoại khóa xoay, rồi xoay máy thật', asyn
   await cx.close();
 });
 
+test('viết chậm, tay run và sai thứ tự nét vẫn nhận ra; nhắc bút thuận rồi xem mẫu', async ({ page }) => {
+  await mo(page);
+  await page.getByRole('button', { name: 'Viết tay' }).click();
+  const vung = page.getByRole('region', { name: 'Bảng viết tay' }), bang = page.getByLabel('Vùng viết chữ Hán'), dau = vung.locator('button[lang]').first(), nhac = page.getByLabel('Nhắc bút thuận');
+  await bang.scrollIntoViewIfNeeded();
+  await vietCham(page, bang, [...CHU['国']].reverse());
+  await expect(dau).toHaveText('国');
+  await expect(nhac).toContainText('国 Sai thứ tự: nét 1 (sổ) viết trước');
+  await page.screenshot({ path: 'test-results/anh/nhac-but-thuan.png' });
+  await nhac.getByRole('button', { name: 'Xem mẫu' }).click();
+  await expect(nhac).toHaveCount(0); // không che lúc đang diễn mẫu
+  await page.waitForTimeout(1500);
+  await page.screenshot({ path: 'test-results/anh/xem-mau.png' });
+  await expect(vung.getByRole('button', { name: 'Xem lại' })).toBeEnabled({ timeout: 8000 });
+
+  // Chạm bảng để viết lại từ đầu: đúng thì không nhắc nữa
+  await vietCham(page, bang, CHU['十']);
+  await expect(dau).toHaveText('十');
+  await page.waitForTimeout(1300);
+  await expect(nhac).toHaveCount(0);
+  await vung.getByRole('button', { name: 'Xóa bảng' }).click();
+
+  // Chọn chữ thì nhắc ngay, và viết chữ kế tiếp thì lời nhắc tự đi
+  await vietCham(page, bang, [CHU['十'][1], CHU['十'][0]]);
+  await vung.getByRole('button', { name: '十', exact: true }).click();
+  await expect(nhac).toContainText('nét 1 (ngang) viết trước nét 2 (sổ)', { timeout: 800 });
+  await expect(page.getByLabel('Tra từ', { exact: true })).toHaveValue('十');
+  await vietCham(page, bang, [CHU['大'][0]]);
+  await expect(nhac).toHaveCount(0);
+
+  // Tắt trong Cài đặt thì không nhắc
+  await page.goto('/#/cai-dat');
+  await page.getByRole('group', { name: 'Nhắc khi viết tay sai bút thuận' }).getByText('Không').click();
+  await mo(page, '/#/tra');
+  await page.getByRole('button', { name: 'Viết tay' }).click();
+  await vietCham(page, bang, [CHU['十'][1], CHU['十'][0]]);
+  await vung.getByRole('button', { name: '十', exact: true }).click();
+  await page.waitForTimeout(1200);
+  await expect(nhac).toHaveCount(0);
+});
+
+test('chữ đã viết trước giúp đoán chữ sau', async ({ page }) => {
+  await mo(page);
+  await tim(page, '星期');
+  await page.getByRole('button', { name: 'Viết tay' }).click();
+  const vung = page.getByRole('region', { name: 'Bảng viết tay' });
+  // Lưng chừng giữa 日 và 曰
+  await vietCham(page, page.getByLabel('Vùng viết chữ Hán'), [[[.27, .25], [.28, .78]], [[.27, .25], [.73, .24], [.73, .78]], [[.28, .5], [.72, .5]], [[.28, .77], [.73, .77]]]);
+  await expect(vung.locator('button[lang]').first()).toHaveText('日');
+});
+
+test('trang chi tiết: xem bút thuận, tập viết được nhắc khi sai, sang chữ tiếp theo', async ({ page }) => {
+  await mo(page, '/#/tra?q=十');
+  const khu = page.getByRole('region', { name: 'Bút thuận' }), bang = khu.locator('canvas');
+  await expect(khu).toContainText('2 nét. Số trên hình là thứ tự viết.');
+  await khu.scrollIntoViewIfNeeded();
+  await khu.getByRole('button', { name: 'Xem cách viết' }).click();
+  await expect(khu.getByRole('button', { name: 'Xem cách viết' })).toBeDisabled();
+  await expect(khu.getByRole('button', { name: 'Xem cách viết' })).toBeEnabled({ timeout: 6000 });
+  await khu.getByRole('button', { name: 'Tập viết' }).click();
+  await expect(khu).toContainText('Viết nét 1 trên 2.');
+  await vietCham(page, bang, [CHU['十'][1]]);
+  await expect(khu).toContainText('Sai thứ tự: đó là nét 2 (sổ). Nét 1 là nét ngang, viết từ trái sang phải.');
+  await page.waitForTimeout(500);
+  await page.screenshot({ path: 'test-results/anh/tap-viet-sai.png' });
+  await vietCham(page, bang, [[...CHU['十'][0]].reverse()]);
+  await expect(khu).toContainText('Ngược chiều.');
+  await vietCham(page, bang, [CHU['十'][0]]);
+  await expect(khu).toContainText('Đúng. Còn 1 nét.');
+  await vietCham(page, bang, [CHU['十'][1]]);
+  await expect(khu).toContainText('Viết xong, sai 2 lần.');
+  await khu.getByRole('button', { name: 'Viết lại' }).click();
+  await vietCham(page, bang, CHU['十']);
+  await expect(khu).toContainText('Đúng bút thuận, không sai nét nào!');
+
+  // Từ hai chữ: viết xong chữ đầu thì sang chữ sau
+  await page.goto('/#/tra?q=大国');
+  await expect(khu.getByRole('button', { name: '大' })).toHaveAttribute('aria-pressed', 'true');
+  await khu.getByRole('button', { name: 'Tập viết' }).click();
+  await vietCham(page, bang, CHU['大']);
+  await khu.getByRole('button', { name: 'Chữ tiếp theo' }).click();
+  await expect(khu.getByRole('button', { name: '国' })).toHaveAttribute('aria-pressed', 'true');
+  await expect(khu).toContainText('8 nét.');
+  await khu.getByText('Tên các nét').click();
+  await expect(khu.getByRole('listitem').nth(1)).toHaveText('2. ngang gập');
+});
+
+test('điện thoại: khung bút thuận không cản cuộn trang, đang tập thì trang đứng yên', async ({ browser }) => {
+  const cx = await browser.newContext({ viewport: { width: 375, height: 700 }, hasTouch: true, isMobile: true, deviceScaleFactor: 3 });
+  const page = await cx.newPage();
+  await mo(page);
+  await tim(page, '大');
+  await page.getByRole('link', { name: /^大/ }).first().tap();
+  const khu = page.getByRole('region', { name: 'Bút thuận' }), bang = khu.locator('canvas');
+  await expect(khu).toContainText('3 nét.');
+  await bang.scrollIntoViewIfNeeded();
+  await page.evaluate(() => scrollBy(0, 150));
+  await page.waitForTimeout(200);
+  const cdp = await cx.newCDPSession(page);
+  const vuot = async (n: Net) => {
+    const r = (await bang.boundingBox())!, d = ([x, y]: number[]) => [{ x: r.x + x * r.width, y: r.y + y * r.height }];
+    await cdp.send('Input.dispatchTouchEvent', { type: 'touchStart', touchPoints: d(n[0]) });
+    for (let i = 1; i < n.length; i++) for (const k of [.2, .4, .6, .8, 1]) await cdp.send('Input.dispatchTouchEvent', { type: 'touchMove', touchPoints: d([n[i - 1][0] + (n[i][0] - n[i - 1][0]) * k, n[i - 1][1] + (n[i][1] - n[i - 1][1]) * k]) });
+    await cdp.send('Input.dispatchTouchEvent', { type: 'touchEnd', touchPoints: [] });
+    await page.waitForTimeout(250);
+  };
+  const cuon = () => page.evaluate(() => Math.round(scrollY)), dau = await cuon();
+  await vuot([[.5, .8], [.5, .2]]);
+  expect(await cuon()).toBeGreaterThan(dau + 40);
+  await khu.getByRole('button', { name: 'Tập viết' }).scrollIntoViewIfNeeded();
+  await khu.getByRole('button', { name: 'Tập viết' }).tap();
+  await bang.scrollIntoViewIfNeeded();
+  const luc = await cuon();
+  for (const n of CHU['大']) await vuot(n);
+  await expect(khu).toContainText('Đúng bút thuận, không sai nét nào!');
+  expect(await cuon()).toBe(luc);
+  await page.screenshot({ path: 'test-results/anh/tap-viet-375.png' });
+  await cx.close();
+});
+
 test('lưu, ghi chú, mở lại, xuất, xóa, nhập', async ({ page }) => {
   await mo(page, '/#/tra?q=学习');
   await page.getByRole('button', { name: 'Lưu từ' }).click();
@@ -314,6 +446,10 @@ test('mất mạng vẫn mở app, tra từ, viết tay và xem sổ tay', async
   await expect(page.getByRole('article', { name: 'Chi tiết 谢谢' })).toBeVisible();
   await page.getByRole('button', { name: 'Viết tay' }).click();
   await expect(page.getByText('Không tải được bộ nhận diện')).toHaveCount(0);
+  await vietCham(page, page.getByLabel('Vùng viết chữ Hán'), CHU['中']);
+  await expect(page.getByRole('region', { name: 'Bảng viết tay' }).locator('button[lang]').first()).toHaveText('中');
+  await page.goto('/#/tra?q=中国');
+  await expect(page.getByRole('region', { name: 'Bút thuận' })).toContainText('4 nét.');
   await page.goto('/#/so-tay');
   await expect(page.getByRole('heading', { name: 'Sổ tay' })).toBeVisible();
 });

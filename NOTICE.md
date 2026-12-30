@@ -50,8 +50,14 @@ Tệp này do `npm run ghep-tu-dien` tạo. Ngày tải dữ liệu: 2026-12-29.
 - Nguồn: https://tatoeba.org
 - Mỗi câu có liên kết về trang gốc ghi tên người đóng góp.
 
-## HanziLookupJS
-- Dùng cho: Nhận diện chữ viết tay
-- Giấy phép: GNU GPL; dữ liệu nét: Arphic Public License
-- Nguồn: https://github.com/gugray/HanziLookupJS
-- Gábor Ugray, dựa trên HanziLookup của Jordan Kiang và Make Me a Hanzi.
+## Make Me a Hanzi
+- Dùng cho: Bút thuận và nét chuẩn để nhận diện chữ viết tay
+- Giấy phép: Arphic Public License (toàn văn ở public/data/giay-phep-arphic.txt)
+- Nguồn: https://github.com/skishore/makemeahanzi
+- Tác giả Shaunak Kishore, nét lấy từ phông chữ của Arphic Technology. App rút gọn số điểm trên mỗi nét.
+
+## Tomoe
+- Dùng cho: Mẫu chữ người viết để huấn luyện bộ nhận diện
+- Giấy phép: GNU LGPL 2.1
+- Nguồn: https://sourceforge.net/projects/zinnia/
+- Chỉ dùng lúc huấn luyện. App không chứa bộ mẫu này.

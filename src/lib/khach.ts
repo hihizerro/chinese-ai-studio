@@ -1,5 +1,6 @@
 import type { HamWorker } from '../worker';
 import { moiRieng } from './kho';
+import type { Net } from './net';
 
 const w = new Worker(new URL('../worker.ts', import.meta.url), { type: 'module' });
 const cho = new Map<number, [(v: never) => void, (e: Error) => void]>();
@@ -29,5 +30,10 @@ export const napTuDien = async () => {
 };
 export const tra = (q: string, gioiHan?: number) => goi('tra', q, gioiHan);
 export const goiY = (chu: string) => goi('goiY', chu);
+
+export const napNet = () => goi('napNet', new URL('data/', document.baseURI).href);
+export const nhanDien = (net: Net[], truoc: string, uuTien: 'gian' | 'phon') => goi('nhanDien', net, truoc, uuTien);
+export const layNet = (chu: string) => goi('layNet', chu);
+export const soBut = (net: Net[], chu: string) => goi('soBut', net, chu);
 export const tachCau = (s: string) => goi('tachCau', s);
 export const chiTiet = (k: string) => goi('chiTiet', k);

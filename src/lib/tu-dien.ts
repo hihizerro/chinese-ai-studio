@@ -27,6 +27,7 @@ export class TuDien {
   private banDau = new Map<number, string[]>();
   private soThem = new Map<number, number>();
   private gioiHan = GIOI_HAN;
+  private tiep: { khoa: string; chu: Map<string, number> } | null = null;
 
   constructor(tuDien: string, chu: string, viDu: string) {
     this.d = tuDien.split('\n').map((l) => l.split('\t'));
@@ -72,6 +73,7 @@ export class TuDien {
       for (const x of [this.f, this.pyV, this.pyU, this.hvBo, this.viBo]) x.pop();
     }
     this.tuCau = null;
+    this.tiep = null;
     for (const t of ds) {
       const nghia = t.nghia.join('/');
       let i = this.timKhoa(t.khoa);
@@ -90,6 +92,27 @@ export class TuDien {
       }
       this.soThem.set(i, t.nghia.length);
     }
+  }
+
+  coChu(c: string) { return this.mat.has(c) || this.chu.has(c); }
+
+  /** Những chữ hay đi ngay sau phần `truoc` trong các từ của từ điển, kèm tần suất. Dùng để đoán chữ đang viết tay. */
+  chuTiep(truoc: string): Map<string, number> {
+    const t = [...(truoc.match(/\p{Script=Han}+$/u)?.[0] ?? '')].slice(-4), khoa = t.join('');
+    if (this.tiep?.khoa === khoa) return this.tiep.chu;
+    const chu = new Map<string, number>();
+    for (let k = 1; k <= t.length; k++) {
+      const p = t.slice(-k).join('');
+      this.d.forEach((d, i) => {
+        for (const m of d[C.gian] ? [d[C.phon], d[C.gian]] : [d[C.phon]]) {
+          if (m.length <= p.length || !m.startsWith(p)) continue;
+          const c = String.fromCodePoint(m.codePointAt(p.length)!);
+          chu.set(c, (chu.get(c) ?? 0) + (this.f[i] + 1) * (k > 1 ? 30 : 1)); // khớp nhiều chữ thì chắc hơn
+        }
+      });
+    }
+    this.tiep = { khoa, chu };
+    return chu;
   }
 
   /** Đoán Pinyin, Hán Việt, phồn thể cho một từ sắp thêm. */

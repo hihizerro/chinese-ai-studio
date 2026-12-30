@@ -21,8 +21,9 @@ Ngày: 29/12/2026. Trạng thái: đã duyệt và làm xong 1A kèm viết tay 
 - Cài như ứng dụng (PWA), dùng được khi mất mạng, giao diện sáng/tối.
 
 - Viết tay để tra từ (chuyển từ 1B lên theo yêu cầu).
+- Bút thuận: xem từng nét, tập viết, nhắc khi viết sai (thêm 31/12/2026 theo yêu cầu).
 
-**Chưa có, và sẽ không đặt nút giả:** luyện nét, flashcard, dịch câu, camera, microphone, AI Tutor.
+**Chưa có, và sẽ không đặt nút giả:** flashcard, dịch câu, camera, microphone, AI Tutor.
 
 ## 3. Kiến trúc
 
@@ -60,11 +61,31 @@ Lúc chạy (hoàn toàn trong trình duyệt)
 | Từ loại | complete-hsk-vocabulary, dự phòng jieba | MIT | 11.470 từ HSK | jieba gán nhãn thô; chỉ hiện nhãn rõ nghĩa |
 | Cấp HSK | complete-hsk-vocabulary | MIT | 99,7% số từ HSK có trong CVDICT | Có ba bộ nhãn old, new, newest; "newest" là đề cương 2026 do cộng đồng tổng hợp |
 | Bộ thủ, số nét, tần suất từng cách đọc | Unihan 18.0 | Giấy phép Unicode | 14.546 chữ có bộ và số nét | Không dùng trường tiếng Việt: chỉ phủ 56,2% và lẫn âm Nôm |
+| Bút thuận, nét chuẩn | Make Me a Hanzi | Arphic Public License | 9.574 chữ | Theo chuẩn đại lục; nét rút từ chữ bút lông nên app gọt phần nhấn bút |
 | Câu ví dụ Trung–Việt | Tatoeba | CC BY 2.0 (xác nhận lại khi tích hợp) | 798 cặp, phủ 37,9% của 3.000 từ phổ biến | Rất ít; nhiều từ sẽ hiện "Chưa có ví dụ" |
 
 Script build tạo file `NOTICE` ghi tên nguồn, phiên bản, ngày tải và giấy phép. App có trang "Nguồn dữ liệu" hiển thị cùng nội dung.
 
 **Bảng hiệu chỉnh.** File `data/hieu-chinh.csv` ghi đè dữ liệu gốc khi sai hoặc thiếu, mỗi dòng có lý do. Hiện có 9 dòng, đối chiếu với Wiktionary. File `data/cach-doc.csv` chọn cách đọc mặc định cho 34 từ đa âm như 不是, 结果.
+
+## 4b. Nhận diện chữ viết tay
+
+Bản đầu dùng HanziLookupJS. Thư viện đó so nét theo đúng thứ tự, và coi mỗi răng cưa của nét viết chậm là một chỗ gập, nên với chữ người thật viết chỉ đúng 2–6%.
+Từ 31/12/2026 app dùng bộ nhận diện riêng (`src/lib/net.ts`), chạy trong Web Worker:
+
+1. Làm mượt nét, đưa chữ về cùng cỡ theo tâm và độ trải của mực.
+2. Lọc còn 100 ứng viên bằng véc-tơ hướng nét 8×8×8, chiếu xuống 64 chiều (LDA). Bước này không phụ thuộc thứ tự và số nét.
+3. Ghép từng nét với nét mẫu (thuật toán Hungary), có co giãn theo bố cục, thử gộp nét khi người viết dính hoặc tách nét.
+4. Xếp hạng bằng trọng số đã học, cộng độ thông dụng và chữ đứng trước.
+
+| Bộ chữ do người thật viết (Tegaki, 176 mẫu mỗi bộ) | HanziLookupJS | Bộ mới, đúng ngay chữ đầu | Có trong 12 gợi ý |
+|---|---|---|---|
+| Người học (có dùng khi tinh chỉnh) | 2,3% | 96,6% | 98,3% |
+| Người bản ngữ (chỉ dùng để kiểm) | 5,7% | 98,3% | 99,4% |
+
+Hai bộ này chỉ có 44 chữ khác nhau, nên coi là dấu hiệu tốt chứ chưa phải con số cho mọi chữ. Bảng điểm trên 3.361 chữ Tomoe có bóp méo in ra khi chạy `npm run hoc-nhan-dien`.
+
+Phần bắt lỗi bút thuận (`src/lib/but-thuan.ts`), đo trên 967 chữ bóp méo như tay người viết: viết đúng không bị báo oan lần nào (viết rất ẩu thì 0,2%), đảo hai nét liền nhau bắt được 94%, viết ngược chiều 95%, dính hai nét 91%.
 
 ## 5. Mô hình dữ liệu
 
@@ -112,7 +133,8 @@ Máy tính dùng thanh điều hướng bên trái, điện thoại dùng thanh 
 - [x] `học` tìm được 学 qua cả nghĩa Việt lẫn âm Hán Việt.
 - [x] Nhập 我在银行工作: 银行 được phiên là yín háng, không phải yín xíng.
 - [ ] Bấm nghe phát ra tiếng thật. Chưa nghe được vì máy phát triển không có giọng Trung; phần báo lỗi và chọn giọng đã kiểm thử.
-- [x] Viết tay bằng chuột và cảm ứng giả lập: 十, 人, 中, 大, 国 đều được nhận; bỏ nét, xóa, ghép nhiều chữ.
+- [x] Viết tay bằng chuột và cảm ứng giả lập: 十, 人, 中, 大, 国 đều được nhận ngay chữ đầu, kể cả viết chậm có răng cưa và sai thứ tự nét; bỏ nét, xóa, ghép nhiều chữ.
+- [x] Bút thuận: nhắc đúng nét sai trên bảng viết và khi tập viết; tắt được trong Cài đặt.
 - [ ] Viết tay và tốc độ tra trên điện thoại thật.
 - [x] Lưu từ, đóng app, mở lại vẫn còn; xuất rồi nhập lại không mất hay trùng.
 - [x] Ngắt mạng vẫn tra được và mở được sổ tay.
@@ -153,7 +175,9 @@ Phát triển và chạy trên máy tính: 0 đồng. Để cài lên điện th
 - complete-hsk-vocabulary: https://github.com/drkameleon/complete-hsk-vocabulary
 - Unihan: https://www.unicode.org/reports/tr38/
 - Tatoeba: https://tatoeba.org/en/downloads
-- HanziLookupJS: https://github.com/gugray/HanziLookupJS
+- Make Me a Hanzi: https://github.com/skishore/makemeahanzi
+- Tomoe (mẫu huấn luyện): https://sourceforge.net/projects/zinnia/
+- Tegaki (mẫu kiểm tra): https://github.com/tegaki/tegaki
 - Hanzi Writer: https://github.com/chanind/hanzi-writer
 - Bộ dịch trong Chrome: https://developer.chrome.com/docs/ai/translator-api
 - Chính sách lưu trữ của WebKit: https://webkit.org/?p=14403

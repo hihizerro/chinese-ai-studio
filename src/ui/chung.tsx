@@ -8,11 +8,13 @@ export interface CaiDat {
   co: 'nho' | 'vua' | 'lon';
   nen: 'he-thong' | 'sang' | 'toi';
   mauThanh: boolean;
+  /** Nhắc khi viết tay sai bút thuận */
+  nhacBut: boolean;
   hsk: 'w' | 'n' | 'o';
   giong: string;
   tocDo: number;
 }
-export const MAC_DINH: CaiDat = { chu: 'gian', co: 'vua', nen: 'he-thong', mauThanh: true, hsk: 'w', giong: '', tocDo: 0.9 };
+export const MAC_DINH: CaiDat = { chu: 'gian', co: 'vua', nen: 'he-thong', mauThanh: true, nhacBut: true, hsk: 'w', giong: '', tocDo: 0.9 };
 export const TEN_HSK = { w: 'HSK 3.0, đề cương 2026', n: 'HSK 3.0, bản 2021', o: 'HSK 2.0' } as const;
 const KHOA = 'cas-cai-dat';
 export function docCaiDat(): CaiDat {
@@ -84,6 +86,7 @@ const HINH = {
   chep: 'M9 9h11v11H9zM5 15H4V4h11v1',
   but: 'M4 20l1-4L16.5 4.5l3 3L8 19zM14 7l3 3',
   them: 'M12 5v14M5 12h14',
+  phat: 'M7 5l12 7-12 7z',
   xoa: 'M6 6l12 12M18 6 6 18',
   lui: 'M15 5l-7 7 7 7',
   hoan: 'M9 7 4 12l5 5M4 12h10a5 5 0 0 1 0 10',

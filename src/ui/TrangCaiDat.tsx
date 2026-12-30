@@ -31,6 +31,7 @@ export function TrangCaiDat() {
         <Chon nhan="Cỡ chữ" gt={cd.co} ds={[['nho', 'Nhỏ'], ['vua', 'Vừa'], ['lon', 'Lớn']]} doi={(co: CaiDat['co']) => doiCD({ co })} />
         <Chon nhan="Nền" gt={cd.nen} ds={[['he-thong', 'Theo thiết bị'], ['sang', 'Sáng'], ['toi', 'Tối']]} doi={(nen: CaiDat['nen']) => doiCD({ nen })} />
         <Chon nhan="Tô màu thanh điệu" gt={cd.mauThanh ? 'co' : 'khong'} ds={[['co', 'Có'], ['khong', 'Không']]} doi={(v) => doiCD({ mauThanh: v === 'co' })} />
+        <Chon nhan="Nhắc khi viết tay sai bút thuận" gt={cd.nhacBut ? 'co' : 'khong'} ds={[['co', 'Có'], ['khong', 'Không']]} doi={(v) => doiCD({ nhacBut: v === 'co' })} />
         <Chon nhan="Phiên bản HSK hiện trong danh sách" gt={cd.hsk} ds={(['w', 'n', 'o'] as const).map((k) => [k, TEN_HSK[k]])} doi={(hsk: CaiDat['hsk']) => doiCD({ hsk })} />
       </Muc>
       <Muc ten="Giọng đọc">

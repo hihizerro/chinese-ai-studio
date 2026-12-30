@@ -13,10 +13,10 @@ const NGUON = {
   'cmn_sentences.tsv.bz2': `${TT}/cmn/cmn_sentences.tsv.bz2`,
   'vie_sentences.tsv.bz2': `${TT}/vie/vie_sentences.tsv.bz2`,
   'cmn-vie_links.tsv.bz2': `${TT}/cmn/cmn-vie_links.tsv.bz2`,
-  'mmah.json': `${GH}/gugray/HanziLookupJS/master/dist/mmah.json`,
-  'hanzilookup.min.js': `${GH}/gugray/HanziLookupJS/master/dist/hanzilookup.min.js`,
-  'hanzilookup-LICENSE': `${GH}/gugray/HanziLookupJS/master/LICENSE`,
-  'hanzilookup-LICENSE-APL': `${GH}/gugray/HanziLookupJS/master/LICENSE-APL`,
+  'graphics.txt': `${GH}/skishore/makemeahanzi/master/graphics.txt`,
+  'arphic.txt': `${GH}/skishore/makemeahanzi/master/APL/english/ARPHICPL.TXT`,
+  // Chỉ dùng để huấn luyện nhận diện chữ viết tay (npm run hoc-nhan-dien)
+  'tomoe.tar.bz2': 'https://downloads.sourceforge.net/project/zinnia/zinnia-tomoe/0.6.0-20080911/zinnia-tomoe-0.6.0-20080911.tar.bz2',
 };
 
 const thuMuc = new URL('../data/raw/', import.meta.url);

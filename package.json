@@ -6,6 +6,7 @@
   "scripts": {
     "tai-du-lieu": "node scripts/tai-du-lieu.mjs",
     "loc-wikipedia": "node scripts/loc-wikipedia.mjs",
+    "hoc-nhan-dien": "node scripts/hoc-nhan-dien.mjs",
     "ghep-tu-dien": "node scripts/ghep-tu-dien.mjs",
     "dev": "vite",
     "build": "tsc --noEmit && vite build",

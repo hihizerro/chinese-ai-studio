@@ -236,7 +236,6 @@ const viDu = [...cau].map(([a, v]) => [a, cmn.get(a), ...v.map((x) => x[1])].joi
 
 // --- Ghi ra ---
 mkdirSync(new URL('public/data/', goc), { recursive: true });
-mkdirSync(new URL('public/vendor/hanzilookup/', goc), { recursive: true });
 const ghi = (f, ds) => {
   const b = gzipSync(ds.join('\n'), { level: 9 });
   writeFileSync(new URL(`public/data/${f}`, goc), b);
@@ -245,8 +244,7 @@ const ghi = (f, ds) => {
 ghi('tu-dien.bin', ra);
 ghi('chu.bin', dsChu);
 ghi('vi-du.bin', viDu);
-for (const [a, b] of [['mmah.json', 'mmah.json'], ['hanzilookup.min.js', 'hanzilookup.min.js'], ['hanzilookup-LICENSE', 'LICENSE.txt'], ['hanzilookup-LICENSE-APL', 'LICENSE-APL.txt']])
-  copyFileSync(new URL(`data/raw/${a}`, goc), new URL(`public/vendor/hanzilookup/${b}`, goc));
+copyFileSync(new URL('data/raw/arphic.txt', goc), new URL('public/data/giay-phep-arphic.txt', goc));
 
 const { ngayTai } = JSON.parse(chu('data/raw/phien-ban.json'));
 const nguon = {
@@ -260,7 +258,8 @@ const nguon = {
     { ten: 'complete-hsk-vocabulary', dung: 'Cấp HSK, từ loại', gp: 'MIT', url: 'https://github.com/drkameleon/complete-hsk-vocabulary', ghi: 'Danh sách do cộng đồng tổng hợp, không phải bản chính thức.' },
     { ten: `Unihan ${phienBanUnihan}`, dung: 'Bộ thủ, số nét, tần suất cách đọc', gp: 'Giấy phép Unicode', url: 'https://www.unicode.org/reports/tr38/', ghi: '© Unicode, Inc.' },
     { ten: 'Tatoeba', dung: 'Câu ví dụ Trung–Việt', gp: 'CC BY 2.0', url: 'https://tatoeba.org', ghi: 'Mỗi câu có liên kết về trang gốc ghi tên người đóng góp.' },
-    { ten: 'HanziLookupJS', dung: 'Nhận diện chữ viết tay', gp: 'GNU GPL; dữ liệu nét: Arphic Public License', url: 'https://github.com/gugray/HanziLookupJS', ghi: 'Gábor Ugray, dựa trên HanziLookup của Jordan Kiang và Make Me a Hanzi.' },
+    { ten: 'Make Me a Hanzi', dung: 'Bút thuận và nét chuẩn để nhận diện chữ viết tay', gp: 'Arphic Public License (toàn văn ở public/data/giay-phep-arphic.txt)', url: 'https://github.com/skishore/makemeahanzi', ghi: 'Tác giả Shaunak Kishore, nét lấy từ phông chữ của Arphic Technology. App rút gọn số điểm trên mỗi nét.' },
+    { ten: 'Tomoe', dung: 'Mẫu chữ người viết để huấn luyện bộ nhận diện', gp: 'GNU LGPL 2.1', url: 'https://sourceforge.net/projects/zinnia/', ghi: 'Chỉ dùng lúc huấn luyện. App không chứa bộ mẫu này.' },
   ],
 };
 writeFileSync(new URL('public/data/nguon.json', goc), JSON.stringify(nguon, null, 1));

@@ -5,6 +5,7 @@ import { khiDoi, layTu, luuTu, xoaTu, type TuLuu } from '../lib/kho';
 import type { ChiTiet, Muc } from '../lib/kieu';
 import { duong, Hinh, Nut, NutNghe, Pinyin, TEN_HSK, TU_LOAI, useApp } from './chung';
 import { nghiaGon, VanBanNghia } from './Nghia';
+import { ButThuan } from './TapViet';
 
 /** Chuỗi chỉ toàn "?" nghĩa là nguồn không có âm Hán Việt nào. */
 const coHV = (hv: string) => /[^?\s]/.test(hv);
@@ -108,6 +109,8 @@ export function ChiTietTu({ khoa, q, onLui }: { khoa: string; q: string; onLui?:
           </ul>
         </section>
       )}
+
+      <ButThuan key={chuChinh} chu={chuChinh} />
 
       <section>
         <h2 className="text-lg font-semibold">{ct.chu.length > 1 ? 'Từng chữ' : 'Cấu tạo chữ'}</h2>

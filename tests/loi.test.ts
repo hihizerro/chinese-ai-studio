@@ -5,7 +5,8 @@ import { TuDien } from '../src/lib/tu-dien';
 import { bienDieu, hienPinyin, phanTichPinyin, pinyinSo } from '../src/lib/pinyin';
 import type { TuRieng } from '../src/lib/kieu';
 import { chuanDau, khoaNghia } from '../src/lib/viet';
-import { chuanHoa, vuaKhung, type Diem } from '../src/lib/viet-tay';
+import { loiThanhChu, soBut, tenNet, xetNet } from '../src/lib/but-thuan';
+import { NhanDien, vuaKhung, type Net } from '../src/lib/net';
 
 const doc = (f: string) => gunzipSync(readFileSync(new URL(`../public/data/${f}.bin`, import.meta.url))).toString('utf8');
 let td: TuDien;
@@ -31,7 +32,7 @@ describe('Pinyin', () => {
 });
 
 describe('Viết tay', () => {
-  const net: Diem[][] = [[[.3, -.2], [.3, 1.2]], [[.1, .5], [.6, .5]]];
+  const net: Net[] = [[[.3, -.2], [.3, 1.2]], [[.1, .5], [.6, .5]]];
   it('thu khung thì chữ co lại vừa khung, giữ tỉ lệ', () => {
     const [[a, b], [c, d]] = vuaKhung(net, .5, .5);
     expect(a[1]).toBeCloseTo(.02); expect(b[1]).toBeCloseTo(.98);
@@ -39,10 +40,71 @@ describe('Viết tay', () => {
     expect(vuaKhung(net, .5, .8)).toBe(net);
     expect(vuaKhung([], .5, .5)).toEqual([]);
   });
-  it('chữ to nhỏ, lệch chỗ nào cũng cho cùng tọa độ nhận diện', () => {
-    const nho = net.map((s) => s.map(([x, y]): Diem => [x * .25 + .7, y * .25 - .1]));
-    expect(chuanHoa(nho)).toEqual(chuanHoa(net));
-    expect(chuanHoa([[[.4, .4]]])).toEqual([[[24, 24]]]);
+});
+
+describe('Nhận diện chữ viết tay', () => {
+  const nd = new NhanDien(new Uint8Array(gunzipSync(readFileSync(new URL('../public/data/net.bin', import.meta.url)))));
+  // Như ngón tay trên màn hình thật: điểm dày, tọa độ nhảy theo pixel nên nét có răng cưa
+  const that = (net: Net[], px = 300): Net[] => net.map((s) => s.flatMap(([x, y], i) => {
+    const [a, b] = i ? s[i - 1] : [x, y], n = Math.max(1, Math.ceil(Math.hypot(x - a, y - b) * px));
+    return Array.from({ length: n }, (_, k): [number, number] => [Math.round((a + (x - a) * (k + 1) / n) * px) / px, Math.round((b + (y - b) * (k + 1) / n) * px) / px]);
+  }));
+  const dau = (net: Net[]) => nd.nhan(that(net))[0]?.c;
+  const chu = [...'我你好中国学习汉语银行谢爱家写字听说读藏警赢'];
+  it.each([
+    ['đúng bút thuận', (n: Net[]) => n],
+    ['ngược hết thứ tự nét', (n: Net[]) => [...n].reverse()],
+    ['nhỏ và lệch góc', (n: Net[]) => n.map((s) => s.map(([x, y]): [number, number] => [x * .3 + .65, y * .3 + .6]))],
+    ['nghiêng', (n: Net[]) => n.map((s) => s.map(([x, y]): [number, number] => [x + (y - .5) * .15, y - (x - .5) * .1]))],
+    ['dính hai nét đầu', (n: Net[]) => [[...n[0], ...n[1]], ...n.slice(2)]],
+  ])('nhận đúng khi viết %s', (_, f) => { expect(chu.filter((c) => dau(f(nd.net(c)!)) !== c)).toEqual([]); });
+  it('nhấc bút giữa nét gập vẫn nhận ra', () => {
+    const [so, gap, ngang] = nd.net('口')!, k = gap.findIndex(([x]) => x > .65);
+    expect(nd.nhan(that([so, gap.slice(0, k + 1), gap.slice(k), ngang])).slice(0, 3).map((x) => x.c)).toContain('口');
+  });
+  it('chữ đứng trước giúp chọn giữa các chữ giống nhau, và lọc được chữ', () => {
+    // 末 và 未 chỉ khác nét ngang nào dài hơn: vẽ lưng chừng thì chữ đứng trước quyết định, vẽ rõ thì không bị lật
+    const [mat, vi] = ['末', '未'].map((c) => nd.net(c)!.map((s) => [s[0], s[s.length - 1]])), giua = that(mat.map((s, i) => s.map(([x, y], k): [number, number] => [(x + vi[i][k][0]) / 2, (y + vi[i][k][1]) / 2])));
+    for (const c of ['末', '未']) expect(nd.nhan(giua, { tiep: new Map([[c, 1e6]]) })[0].c).toBe(c);
+    expect(nd.nhan(that(nd.net('末')!), { tiep: new Map([['未', 1e6]]) })[0].c).toBe('末');
+    expect(nd.nhan(that(nd.net('末')!), { nhan: (c) => c !== '末' }).map((x) => x.c)).not.toContain('末');
+  });
+  it('ưu tiên dạng chữ người dùng chọn', () => {
+    const v = that(nd.net('戶')!);
+    expect(nd.nhan(v, { uuTien: 'phon' })[0].c).toBe('戶');
+  });
+  it('nét bất thường không làm hỏng', () => {
+    for (const n of [[], [[[.5, .5]]], [[[.5, .5], [.5, .5]]], Array.from({ length: 60 }, () => [[.1, .1], [.9, .9]]), [Array.from({ length: 5000 }, (_, i) => [.5 + .4 * Math.sin(i), .5 + .4 * Math.cos(i * 1.3)])]] as Net[][]) expect(() => nd.nhan(n)).not.toThrow();
+  });
+  it('từ đang tra gợi ý chữ kế tiếp', () => {
+    expect(td.chuTiep('中').get('国')).toBeGreaterThan(1000);
+    expect(td.chuTiep('我在图书').has('馆')).toBe(true);
+    expect(td.chuTiep('xin chào').size).toBe(0);
+  });
+
+  describe('bút thuận', () => {
+    const loi = (n: Net[] | null, c: string) => n && soBut(that(n), nd.net(c)!)?.map((l) => loiThanhChu(l, nd.net(c)!));
+    it('viết đúng thì không báo lỗi', () => { for (const c of chu) expect([c, loi(nd.net(c), c)]).toEqual([c, []]); });
+    it('chỉ ra sai thứ tự, ngược chiều, dính nét, thiếu nét', () => {
+      const [ngang, so] = nd.net('十')!, dai = nd.net('大')!, trung = nd.net('中')!;
+      expect(loi([so, ngang], '十')).toEqual(['Sai thứ tự: nét 1 (ngang) viết trước nét 2 (sổ).']);
+      expect(loi([[...dai[0]].reverse(), dai[1], dai[2]], '大')).toEqual(['Nét 1 (ngang) viết ngược chiều, phải kéo từ trái sang phải.']);
+      expect(loi([trung[0], [...trung[1], ...trung[2]], trung[3]], '中')).toEqual(['Nhấc bút giữa nét 2 và nét 3.']);
+      expect(loi(trung.slice(0, 3), '中')).toEqual(['Chữ này có 4 nét, bạn viết 3 nét.']);
+    });
+    it('viết chữ khác hẳn thì không xét', () => expect(soBut(that(nd.net('国')!), nd.net('人')!)).toBeNull());
+    it('tên nét', () => {
+      expect(nd.net('永')!.length).toBe(5);
+      expect([...'十人口水心'].map((c) => nd.net(c)!.map(tenNet).join(', '))).toEqual(['ngang, sổ', 'phẩy, mác', 'sổ, ngang gập, ngang', 'sổ móc, ngang phẩy, phẩy, mác', 'chấm, cong móc, chấm, chấm']);
+    });
+    it('tập viết: xét từng nét ngay khi vừa viết', () => {
+      const m = nd.net('国')!, v = that(m), xet = (s: Net, i: number) => xetNet(s, m, i, v.slice(0, i));
+      v.forEach((s, i) => expect([i, xet(s, i)]).toEqual([i, { dung: true }]));
+      expect(xet(v[2], 1)).toEqual({ dung: false, vi: 'thu-tu', la: 2 });
+      expect(xet([...v[0]].reverse(), 0)).toEqual({ dung: false, vi: 'nguoc' });
+      expect(xet(v[1].slice(0, v[1].length >> 1), 1)).toEqual({ dung: false, vi: 'tach' });
+      expect(xet([[.5, .5], [.55, .4], [.4, .45]], 0)).toEqual({ dung: false, vi: 'sai' });
+    });
   });
 });
 

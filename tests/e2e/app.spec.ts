@@ -98,7 +98,7 @@ test('viết tay bằng ngón tay trên điện thoại, trang không bị cuộ
   await cx.close();
 });
 
-for (const [ten, width, height] of [['dọc', 375, 700], ['ngang', 700, 375], ['máy tính', 1440, 900]] as const) {
+for (const [ten, width, height] of [['dọc', 375, 700], ['ngang', 700, 375], ['ngang thấp', 640, 300], ['máy tính', 1440, 900]] as const) {
   test(`bảng viết mở rộng hết màn hình, ${ten}`, async ({ page }) => {
     await page.setViewportSize({ width, height });
     await mo(page);
@@ -127,6 +127,8 @@ for (const [ten, width, height] of [['dọc', 375, 700], ['ngang', 700, 375], ['
     await viet(CHU['国'], ...goc); // chữ nhỏ, sát góc dưới bên phải, ngoài ô lưới
     await expect(vung.getByRole('button', { name: '国', exact: true })).toBeVisible();
     expect(await bang.boundingBox()).toEqual(r);
+    if (width > height) expect(width - r.width).toBeLessThan(185); // quay ngang: cột chữ hẹp, còn lại là ô viết
+    for (const b of await vung.locator('button[lang]').all()) await expect(b).toBeInViewport({ ratio: .99 });
     await page.screenshot({ path: `test-results/anh/mo-rong-${width}.png` });
 
     // Thu nhỏ vẫn còn chữ đang viết, nét nằm trọn trong bảng, viết tiếp được
@@ -165,6 +167,7 @@ test('viết ngang khi điện thoại khóa xoay, rồi xoay máy thật', asyn
   await page.waitForTimeout(250);
   const k = (await vung.boundingBox())!;
   for (const [a, b] of [[k.x, 0], [k.y, 0], [k.width, 375], [k.height, 700]]) expect(a).toBeCloseTo(b, 0);
+  expect(700 - (await bang.boundingBox())!.height).toBeLessThan(185);
   for (const t of ['Xoay dọc', 'Thu nhỏ', 'Bỏ nét cuối', 'Xóa bảng']) await expect(vung.getByRole('button', { name: t })).toBeInViewport({ ratio: .99 });
 
   // Người viết cầm máy ngang: trái sang phải của chữ là trên xuống dưới của màn hình

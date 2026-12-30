@@ -86,6 +86,7 @@ const HINH = {
   xoa: 'M6 6l12 12M18 6 6 18',
   lui: 'M15 5l-7 7 7 7',
   hoan: 'M9 7 4 12l5 5M4 12h10a5 5 0 0 1 0 10',
+  thung: 'M4 7h16M9 7V4h6v3M6 7l1 13h10l1-13M10 11v5M14 11v5',
   xoay: 'M4 3h7v11H4zM14 14h6v7H9v-4M14 5a5 5 0 0 1 5 5M17 8l2 2.5L21 8',
   mo: 'M4 9V4h5M15 4h5v5M20 15v5h-5M9 20H4v-5',
   thu: 'M9 4v5H4M15 4v5h5M20 15h-5v5M4 15h5v5',

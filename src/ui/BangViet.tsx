@@ -15,6 +15,8 @@ export function BangViet({ chu, onChon }: { chu: string; onChon: (chu: string) =
   const manNgang = useManHinh('(orientation: landscape)');
   // Máy khóa xoay màn hình vẫn viết ngang được: xoay chính cái bảng. Máy đã tự xoay thì thôi.
   const quay = to && xoay && !manNgang;
+  // Mở rộng theo chiều ngang: nhường chỗ cho ô viết, cột bên phải hẹp và nút chỉ còn biểu tượng
+  const hep = to && (quay || manNgang);
   const nutTo = useRef<HTMLButtonElement>(null);
 
   const ve = useCallback(() => {
@@ -101,49 +103,52 @@ export function BangViet({ chu, onChon }: { chu: string; onChon: (chu: string) =
   };
   const xoa = () => { net.current = []; dang.current = null; capNhat(); };
 
-  const nutDoiCo = <Nut ref={nutTo} onClick={() => { datXoay(false); datTo(!to); }}><Hinh ten={to ? 'thu' : 'mo'} />{to ? 'Thu nhỏ' : 'Mở rộng'}</Nut>;
+  const nhan = (ten: string) => (hep ? { 'aria-label': ten, title: ten, className: 'min-w-0 px-0' } : {});
+  const nutDoiCo = <Nut ref={nutTo} {...nhan('Thu nhỏ')} {...(hep && { className: 'w-11 shrink-0 px-0' })} onClick={() => { datXoay(false); datTo(!to); }}><Hinh ten={to ? 'thu' : 'mo'} />{!hep && (to ? 'Thu nhỏ' : 'Mở rộng')}</Nut>;
+  const nutXoay = to && !manNgang && (
+    <Nut {...nhan('Xoay dọc')} aria-label={quay ? 'Xoay dọc' : 'Xoay ngang'} title={quay ? 'Xoay dọc' : 'Xoay ngang'} onClick={() => datXoay(!xoay)}>
+      <Hinh ten="xoay" />{!hep && 'Ngang'}
+    </Nut>
+  );
 
   return (
     <section aria-label="Bảng viết tay" className={`hien grid gap-3 ${to
       ? `fixed z-50 bg-nen ${quay
         ? 'top-0 left-full h-[100dvw] w-[100dvh] origin-top-left rotate-90 pt-[max(.75rem,env(safe-area-inset-right))] pr-[max(.75rem,env(safe-area-inset-bottom))] pb-[max(.75rem,env(safe-area-inset-left))] pl-[max(.75rem,env(safe-area-inset-top))]'
         : 'inset-0 pt-[max(.75rem,env(safe-area-inset-top))] pr-[max(.75rem,env(safe-area-inset-right))] pb-[max(.75rem,env(safe-area-inset-bottom))] pl-[max(.75rem,env(safe-area-inset-left))]'
-      } ${quay || manNgang ? 'grid-cols-[minmax(0,1fr)_18rem] grid-rows-[minmax(0,1fr)]' : 'grid-cols-[minmax(0,1fr)] grid-rows-[minmax(0,1fr)_auto]'}`
+      } ${hep ? 'grid-cols-[minmax(0,1fr)_9rem] grid-rows-[minmax(0,1fr)]' : 'grid-cols-[minmax(0,1fr)] grid-rows-[minmax(0,1fr)_auto]'}`
       : 'rounded-xl border border-vien bg-mat p-3 sm:grid-cols-[minmax(0,17rem)_1fr]'}`}>
       <canvas ref={cv} aria-label="Vùng viết chữ Hán" onPointerDown={xuong} onPointerMove={di} onPointerUp={len} onPointerCancel={len}
         onContextMenu={(e) => e.preventDefault()}
         className={`o-luoi w-full cursor-crosshair touch-none select-none rounded-lg text-muc ${to ? 'h-full' : 'mx-auto aspect-square max-w-[19rem]'}`} />
-      <div className="flex min-w-0 flex-col gap-3">
+      <div className={`flex min-h-0 min-w-0 flex-col ${hep ? 'gap-2' : 'gap-3'}`}>
         {to && (
-          <div className="flex items-center gap-3">
+          <div className={`flex items-center ${hep ? 'gap-1.5' : 'gap-3'}`}>
             {/* Chữ dài thì cắt phần đầu, luôn thấy chữ vừa chọn */}
             <output aria-label="Ô tra" className="flex min-w-0 flex-1 justify-end overflow-hidden text-2xl whitespace-nowrap"><span lang="zh-Hans" className="min-w-full shrink-0">{chu}</span></output>
-            {!manNgang && (
-              <Nut aria-label={quay ? 'Xoay dọc' : 'Xoay ngang'} title={quay ? 'Xoay dọc' : 'Xoay ngang'} onClick={() => datXoay(!xoay)}>
-                <Hinh ten="xoay" />{!quay && 'Ngang'}
-              </Nut>
-            )}
+            {!hep && nutXoay}
             {nutDoiCo}
           </div>
         )}
         {/* Khi mở rộng, chiều cao cố định để bảng không đổi cỡ giữa lúc viết */}
-        <div className={`grid grid-cols-6 content-start gap-1.5 ${to ? 'h-[6.375rem]' : 'min-h-24'}`} aria-live="polite">
+        <div className={`grid content-start ${hep ? 'min-h-0 flex-1 grid-cols-3 gap-1 overflow-y-auto' : `grid-cols-6 gap-1.5 ${to ? 'h-[6.375rem]' : 'min-h-24'}`}`} aria-live="polite">
           {ungVien.map((c, i) => (
             <button key={c + i} type="button" lang="zh-Hans" onClick={() => { onChon(c); xoa(); }}
-              className={`khai ${to ? 'h-12' : 'aspect-square min-h-11'} rounded-lg border text-2xl ${i ? 'border-vien hover:bg-chon' : 'border-ngoc bg-chon'}`}>{c}</button>
+              className={`khai ${hep ? 'h-10' : to ? 'h-12' : 'aspect-square min-h-11'} rounded-lg border text-2xl ${i ? 'border-vien hover:bg-chon' : 'border-ngoc bg-chon'}`}>{c}</button>
           ))}
           {!ungVien.length && (
-            <p className="col-span-6 text-sm text-phu">
+            <p className="col-span-full text-sm text-phu">
               {tt === 'loi' ? 'Không tải được bộ nhận diện chữ viết tay.' : soNet && tt === 'dang-nap' ? 'Đang tải bộ nhận diện…'
                 : soNet ? 'Chưa nhận ra chữ nào. Hãy viết thêm nét hoặc viết lại rõ hơn.'
                 : 'Viết một chữ vào ô, rõ từng nét và đúng thứ tự. Chạm vào chữ gợi ý để đưa vào ô tra, rồi viết chữ tiếp theo.'}
             </p>
           )}
         </div>
-        <div className="mt-auto flex flex-wrap gap-2">
+        <div className={hep ? 'grid auto-cols-fr grid-flow-col gap-1.5' : 'mt-auto flex flex-wrap gap-2'}>
           {tt === 'loi' && <Nut onClick={nap}>Tải lại</Nut>}
-          <Nut disabled={!soNet} onClick={() => { net.current.pop(); capNhat(); }}><Hinh ten="hoan" />Bỏ nét cuối</Nut>
-          <Nut disabled={!soNet} onClick={xoa}><Hinh ten="xoa" />Xóa bảng</Nut>
+          <Nut {...nhan('Bỏ nét cuối')} disabled={!soNet} onClick={() => { net.current.pop(); capNhat(); }}><Hinh ten="hoan" />{!hep && 'Bỏ nét cuối'}</Nut>
+          <Nut {...nhan('Xóa bảng')} disabled={!soNet} onClick={xoa}><Hinh ten="thung" />{!hep && 'Xóa bảng'}</Nut>
+          {hep && nutXoay}
           {!to && nutDoiCo}
           {!to && !manNgang && <Nut onClick={() => { datXoay(true); datTo(true); }}><Hinh ten="xoay" />Viết ngang</Nut>}
         </div>

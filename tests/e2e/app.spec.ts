@@ -150,6 +150,54 @@ for (const [ten, width, height] of [['dọc', 375, 700], ['ngang', 700, 375], ['
   });
 }
 
+test('viết ngang khi điện thoại khóa xoay, rồi xoay máy thật', async ({ browser }) => {
+  const cx = await browser.newContext({ viewport: { width: 375, height: 700 }, hasTouch: true, isMobile: true, deviceScaleFactor: 3 });
+  const page = await cx.newPage();
+  await mo(page);
+  await page.getByRole('button', { name: 'Viết tay' }).tap();
+  const vung = page.getByRole('region', { name: 'Bảng viết tay' });
+  const bang = page.getByLabel('Vùng viết chữ Hán');
+  await vung.getByRole('button', { name: 'Mở rộng' }).tap();
+  await vung.getByRole('button', { name: 'Xoay ngang' }).tap();
+  await page.waitForTimeout(250);
+  const k = (await vung.boundingBox())!;
+  for (const [a, b] of [[k.x, 0], [k.y, 0], [k.width, 375], [k.height, 700]]) expect(a).toBeCloseTo(b, 0);
+  for (const t of ['Xoay dọc', 'Thu nhỏ', 'Bỏ nét cuối', 'Xóa bảng']) await expect(vung.getByRole('button', { name: t })).toBeInViewport({ ratio: .99 });
+
+  // Người viết cầm máy ngang: trái sang phải của chữ là trên xuống dưới của màn hình
+  const cdp = await cx.newCDPSession(page);
+  const viet = async (ds: Net[]) => {
+    const r = (await bang.boundingBox())!;
+    const canh = Math.min(r.width, r.height);
+    const td = ([x, y]: number[]) => [{ x: r.x + r.width / 2 - (y - .5) * canh, y: r.y + r.height / 2 + (x - .5) * canh }];
+    for (const n of ds) {
+      await cdp.send('Input.dispatchTouchEvent', { type: 'touchStart', touchPoints: td(n[0]) });
+      for (const [i, [x, y]] of n.slice(1).entries()) for (const t of [.25, .5, .75, 1])
+        await cdp.send('Input.dispatchTouchEvent', { type: 'touchMove', touchPoints: td([n[i][0] + (x - n[i][0]) * t, n[i][1] + (y - n[i][1]) * t]) });
+      await cdp.send('Input.dispatchTouchEvent', { type: 'touchEnd', touchPoints: [] });
+    }
+  };
+  await viet(CHU['中']);
+  await expect(vung.locator('button[lang]').first()).toHaveText('中');
+  await vung.getByRole('button', { name: '中', exact: true }).tap();
+  await viet(CHU['国']);
+  await expect(vung.locator('button[lang]').first()).toHaveText('国');
+  await page.screenshot({ path: 'test-results/anh/xoay-khoa.png' });
+
+  // Máy tự xoay thì không xoay chồng thêm lần nữa, chữ đang viết còn nguyên
+  await page.setViewportSize({ width: 700, height: 375 });
+  await expect(vung.getByRole('button', { name: 'Xoay dọc' })).toHaveCount(0);
+  await expect.poll(() => vung.boundingBox()).toEqual({ x: 0, y: 0, width: 700, height: 375 });
+  await page.screenshot({ path: 'test-results/anh/xoay-may.png' });
+  await page.setViewportSize({ width: 375, height: 700 });
+  await vung.getByRole('button', { name: 'Xoay dọc' }).tap();
+  await page.waitForTimeout(100);
+  await page.screenshot({ path: 'test-results/anh/xoay-doc.png' });
+  await vung.getByRole('button', { name: '国', exact: true }).tap();
+  await expect(vung.getByLabel('Ô tra')).toHaveText('中国');
+  await cx.close();
+});
+
 test('lưu, ghi chú, mở lại, xuất, xóa, nhập', async ({ page }) => {
   await mo(page, '/#/tra?q=学习');
   await page.getByRole('button', { name: 'Lưu từ' }).click();

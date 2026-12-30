@@ -1,6 +1,6 @@
 import { useCallback, useEffect, useRef, useState } from 'react';
 import { napNhanDien, nhanDien, vuaKhung, type Diem } from '../lib/viet-tay';
-import { Hinh, Nut } from './chung';
+import { Hinh, Nut, useManHinh } from './chung';
 
 export function BangViet({ chu, onChon }: { chu: string; onChon: (chu: string) => void }) {
   const cv = useRef<HTMLCanvasElement>(null);
@@ -11,14 +11,17 @@ export function BangViet({ chu, onChon }: { chu: string; onChon: (chu: string) =
   const [ungVien, datUngVien] = useState<string[]>([]);
   const [tt, datTT] = useState<'dang-nap' | 'xong' | 'loi'>('dang-nap');
   const [to, datTo] = useState(false);
+  const [xoay, datXoay] = useState(false);
+  const manNgang = useManHinh('(orientation: landscape)');
+  // Máy khóa xoay màn hình vẫn viết ngang được: xoay chính cái bảng. Máy đã tự xoay thì thôi.
+  const quay = to && xoay && !manNgang;
   const nutTo = useRef<HTMLButtonElement>(null);
 
   const ve = useCallback(() => {
     const c = cv.current;
     if (!c) return;
     const tl = window.devicePixelRatio || 1;
-    const r = c.getBoundingClientRect();
-    const w = Math.round(r.width * tl), h = Math.round(r.height * tl), o = Math.min(w, h);
+    const w = Math.round(c.offsetWidth * tl), h = Math.round(c.offsetHeight * tl), o = Math.min(w, h);
     if (c.width !== w || c.height !== h) { c.width = w; c.height = h; }
     const px = (a: number) => w / 2 + (a - 0.5) * o, py = (b: number) => h / 2 + (b - 0.5) * o;
     const x = c.getContext('2d')!;
@@ -42,8 +45,8 @@ export function BangViet({ chu, onChon }: { chu: string; onChon: (chu: string) =
   useEffect(() => {
     const c = cv.current!;
     const o = new ResizeObserver(() => {
-      const r = c.getBoundingClientRect(), canh = Math.min(r.width, r.height);
-      if (canh) net.current = vuaKhung(net.current, r.width / 2 / canh, r.height / 2 / canh);
+      const w = c.offsetWidth, h = c.offsetHeight, canh = Math.min(w, h);
+      if (canh) net.current = vuaKhung(net.current, w / 2 / canh, h / 2 / canh);
       ve();
     });
     o.observe(c);
@@ -72,7 +75,8 @@ export function BangViet({ chu, onChon }: { chu: string; onChon: (chu: string) =
     const r = cv.current!.getBoundingClientRect();
     const canh = Math.min(r.width, r.height);
     const k = (v: number, dai: number) => Math.min(dai, Math.max(0, v)) / canh + 0.5 - dai / 2 / canh;
-    return [k(e.clientX - r.left, r.width), k(e.clientY - r.top, r.height)];
+    // Bảng xoay 90° theo chiều kim đồng hồ: trục ngang của bảng chạy từ trên xuống, trục dọc chạy từ phải sang trái
+    return quay ? [k(e.clientY - r.top, r.height), k(r.right - e.clientX, r.width)] : [k(e.clientX - r.left, r.width), k(e.clientY - r.top, r.height)];
   };
   const xuong = (e: React.PointerEvent) => {
     if (e.button !== 0 || dang.current) return;
@@ -101,7 +105,10 @@ export function BangViet({ chu, onChon }: { chu: string; onChon: (chu: string) =
 
   return (
     <section aria-label="Bảng viết tay" className={`hien grid gap-3 ${to
-      ? 'fixed inset-0 z-50 grid-cols-[minmax(0,1fr)] grid-rows-[minmax(0,1fr)_auto] bg-nen pt-[max(.75rem,env(safe-area-inset-top))] pr-[max(.75rem,env(safe-area-inset-right))] pb-[max(.75rem,env(safe-area-inset-bottom))] pl-[max(.75rem,env(safe-area-inset-left))] landscape:grid-cols-[minmax(0,1fr)_18rem] landscape:grid-rows-[minmax(0,1fr)]'
+      ? `fixed z-50 bg-nen ${quay
+        ? 'top-0 left-full h-[100dvw] w-[100dvh] origin-top-left rotate-90 pt-[max(.75rem,env(safe-area-inset-right))] pr-[max(.75rem,env(safe-area-inset-bottom))] pb-[max(.75rem,env(safe-area-inset-left))] pl-[max(.75rem,env(safe-area-inset-top))]'
+        : 'inset-0 pt-[max(.75rem,env(safe-area-inset-top))] pr-[max(.75rem,env(safe-area-inset-right))] pb-[max(.75rem,env(safe-area-inset-bottom))] pl-[max(.75rem,env(safe-area-inset-left))]'
+      } ${quay || manNgang ? 'grid-cols-[minmax(0,1fr)_18rem] grid-rows-[minmax(0,1fr)]' : 'grid-cols-[minmax(0,1fr)] grid-rows-[minmax(0,1fr)_auto]'}`
       : 'rounded-xl border border-vien bg-mat p-3 sm:grid-cols-[minmax(0,17rem)_1fr]'}`}>
       <canvas ref={cv} aria-label="Vùng viết chữ Hán" onPointerDown={xuong} onPointerMove={di} onPointerUp={len} onPointerCancel={len}
         onContextMenu={(e) => e.preventDefault()}
@@ -111,6 +118,11 @@ export function BangViet({ chu, onChon }: { chu: string; onChon: (chu: string) =
           <div className="flex items-center gap-3">
             {/* Chữ dài thì cắt phần đầu, luôn thấy chữ vừa chọn */}
             <output aria-label="Ô tra" className="flex min-w-0 flex-1 justify-end overflow-hidden text-2xl whitespace-nowrap"><span lang="zh-Hans" className="min-w-full shrink-0">{chu}</span></output>
+            {!manNgang && (
+              <Nut aria-label={quay ? 'Xoay dọc' : 'Xoay ngang'} title={quay ? 'Xoay dọc' : 'Xoay ngang'} onClick={() => datXoay(!xoay)}>
+                <Hinh ten="xoay" />{!quay && 'Ngang'}
+              </Nut>
+            )}
             {nutDoiCo}
           </div>
         )}
